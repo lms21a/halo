@@ -225,7 +225,11 @@ def _reject_stock_tree(config, family_layers: list[str], client_cls, *, adapter_
 
 
 def _reject_unservable_model_types(config, backend: str, client_cls) -> None:
-    unservable = sorted(client_cls.UNSERVABLE_MODEL_TYPES.keys() & config_model_types(config))
+    model_types = config_model_types(config)
+    supported = client_cls.SUPPORTED_MODEL_TYPES
+    if supported is not None and (not model_types or model_types[0] not in supported):
+        raise ValueError(f"rollout_backend={backend!r} serves only {sorted(supported)}, got model types {model_types}")
+    unservable = sorted(client_cls.UNSERVABLE_MODEL_TYPES.keys() & model_types)
     if unservable:
         facts = "; ".join(
             f"{model_type}: {client_cls.UNSERVABLE_MODEL_TYPES[model_type]}" for model_type in unservable

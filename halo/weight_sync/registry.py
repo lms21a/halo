@@ -24,8 +24,13 @@ def _client_registry() -> dict[str, type[WeightSyncClientBase]]:
     return registry
 
 
-def rollout_backends() -> list[str]:
-    return sorted(_client_registry())
+def rollout_backends(*, general_purpose_only: bool = False) -> list[str]:
+    """Registered backends, optionally limited to engines accepting more than a fixed family roster."""
+    return sorted(
+        key
+        for key, client in _client_registry().items()
+        if not general_purpose_only or client.SUPPORTED_MODEL_TYPES is None
+    )
 
 
 def resolve_weight_sync_client(backend: str) -> type[WeightSyncClientBase]:

@@ -10,7 +10,7 @@ INFO line logged just before it names the trainer device.
 
 ## Rollout backend
 
-`rollout_backend: vllm` (default) or `sglang`.
+Choose `vllm` (default), `sglang` or the [native LFM3 actor](../../infrastructure/rollout-servers.md#native-lfm3-actor) with `rollout_backend`.
 
 - A model the engine cannot update online is refused at construction
   ([which families each serves](../../infrastructure/rollout-servers.md#which-families-each-engine-serves)).

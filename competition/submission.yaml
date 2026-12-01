@@ -31,10 +31,10 @@ track: "opt-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Native LFM3 rollouts and memory-efficient dense training in Halo"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Adds a native LFM3 actor to Halo async GRPO with in-place policy updates and optional circular KV storage. The learner recomputes intermediate activations for packed convolution and SwiGLU, and can offload AdamW moments to host memory."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -159,9 +159,10 @@ artifacts: []       # paths with logs, traces or profiles
 agents:
   - {name: "Codex", model: "GPT-6"}
 notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+limitations: "GPU parity and performance are pending. The public base has no native LFM3 rollout actor. The pinned LiquidAI learner provides a common baseline for measuring SFT."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
   model: "LiquidAI/LFM3-1.7B"
+  model_revision: "1da06bec6a819da10b54c67e5c90972b46d81871"

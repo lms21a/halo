@@ -1,0 +1,245 @@
+"""Compare one packed LFM3 SFT shape on a single GPU. Run in the Halo image with python -m scripts.benchmarks.lfm3.compare."""
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import torch
+import yaml
+from datasets import load_from_disk
+from huggingface_hub import snapshot_download
+from huggingface_hub.constants import HF_HUB_CACHE
+
+from scripts.benchmarks.lfm3.workload import recording_problems
+from scripts.benchmarks.reference.compare import launch_plan
+from scripts.benchmarks.reference.judging import MIN_REPEATS, compare_digests, judge_point
+from scripts.benchmarks.reference.launching import DOES_NOT_FIT, FITS, run_launch
+from scripts.benchmarks.reference.preparation import fetch_sample
+from scripts.benchmarks.reference.provenance import (
+    KIT_FILES,
+    create_base_tree,
+    ensure_git_trusts_checkout,
+    file_sha256,
+    head_state,
+    kit_fingerprint,
+)
+from scripts.benchmarks.reference.rows import Point
+from tests.common.equivalence.revisions import resolve_commit
+
+REPO = Path(__file__).resolve().parents[3]
+RECIPE = REPO / "examples/sft/lfm3/lfm3-1.7b-ultrachat.yaml"
+RECORDER = "scripts/benchmarks/reference/recording.py"
+TRAIN = "scripts/training/sft.py"
+
+
+def _write(path, data):
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def _prepare(base, out, point, steps, documents, environment):
+    source = yaml.safe_load(RECIPE.read_text())
+    repo_id, revision = source["model_name_or_path"], source["model_revision"]
+    hub_cache = Path(HF_HUB_CACHE).expanduser().resolve()
+    if hub_cache.is_relative_to(REPO) or hub_cache.is_relative_to(base):
+        hub_cache = out / "hub"
+    model = snapshot_download(
+        repo_id,
+        revision=revision,
+        cache_dir=hub_cache,
+        allow_patterns=["*.safetensors", "*.json", "*.py", "*.model", "*.txt", "*.jinja"],
+        ignore_patterns=["*/*"],
+    )
+    source_hash = file_sha256(Path(model) / "modeling_lfm3.py")
+    if not source_hash:
+        raise ValueError(f"The pinned snapshot at {model} lacks modeling_lfm3.py")
+    sample = out / "fineweb.parquet"
+    source_data = fetch_sample(sample, rows=documents)
+    dataset = out / "packed"
+    command = [
+        sys.executable,
+        "scripts/before_training/prepare_dataset.py",
+        f"--input={sample}",
+        f"--output={dataset}",
+        f"--model_name_or_path={model}",
+        "--trust_remote_code=true",
+        "--mode=text",
+        "--text_field=text",
+        "--pack_sequences=true",
+        "--packing_strategy=wrapped",
+        f"--max_length={point.seq}",
+        "--num_proc=1",
+        "--test_size=0.02",
+    ]
+    status = run_launch(command, base, {**environment, "CUDA_VISIBLE_DEVICES": ""}, out / "prepare.log", 900)
+    if status != FITS:
+        raise RuntimeError(f"Data preparation {status}. See {out / 'prepare.log'}")
+    train = load_from_disk(str(dataset / "train"))
+    count = steps * point.batch
+    if len(train) < count:
+        raise ValueError(f"The bake holds {len(train)} rows and this point needs {count}. Increase --documents.")
+    lengths = train.select(range(count))["seq_lengths"]
+    if any(sum(parts) != point.seq for parts in lengths) or not any(len(parts) > 1 for parts in lengths):
+        raise ValueError(
+            "The measured rows must all reach --seq and include multi-document rows. Increase --documents."
+        )
+    recipe = {
+        "model_name_or_path": model,
+        "model_revision": revision,
+        "trust_remote_code": True,
+        "use_liger_kernel": source["use_liger_kernel"],
+        "bf16": True,
+        "dataset": str(dataset),
+        "max_length": point.seq,
+        "packing": True,
+        "packing_strategy": "wrapped",
+        "train_on_completions_only": False,
+        "remove_unused_columns": False,
+        "per_device_train_batch_size": point.batch,
+        "gradient_accumulation_steps": 1,
+        "max_steps": steps,
+        "learning_rate": source["learning_rate"],
+        "lr_scheduler_type": "constant",
+        "optim": "adamw_torch_fused",
+        "bf16_optimizer": False,
+        "gradient_checkpointing": False,
+        "train_sampling_strategy": "sequential",
+        "seed": 42,
+        "data_seed": 42,
+        "save_strategy": "no",
+        "eval_strategy": "no",
+        "logging_steps": 1,
+        "logging_first_step": True,
+        "report_to": "none",
+        "dataloader_num_workers": 0,
+        "enable_efficiency_metrics": True,
+        "output_dir": str(out / "training"),
+    }
+    config = out / "sft.yaml"
+    config.write_text(yaml.safe_dump(recipe, sort_keys=False))
+    return (
+        config,
+        {"id": repo_id, "revision": revision, "modeling_sha256": source_hash},
+        {
+            **source_data,
+            "subset": "sample-10BT",
+            "packing": "wrapped",
+            "preparation_command": command,
+            "measured_document_lengths": list(lengths),
+        },
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--out", type=Path, required=True, help="New directory on mounted scratch, outside the checkout."
+    )
+    parser.add_argument("--seq", type=int, default=1024)
+    parser.add_argument("--batch", type=int, default=1)
+    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--repeats", type=int, default=MIN_REPEATS)
+    parser.add_argument(
+        "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
+    )
+    args = parser.parse_args()
+    if args.repeats < MIN_REPEATS or args.steps < 6 or min(args.batch, args.seq, args.documents) < 1:
+        parser.error("Use at least 3 repeats and 6 steps, with positive batch, sequence and document counts.")
+    out = args.out.resolve()
+    if out.is_relative_to(REPO) or out.exists():
+        parser.error("--out must be a new directory outside the checkout")
+    if not torch.cuda.is_available():
+        parser.error("This comparison uses one CUDA GPU in the Halo image.")
+    started = time.monotonic()
+    ensure_git_trusts_checkout(REPO)
+    baseline = resolve_commit(REPO, yaml.safe_load((REPO / "competition/submission.yaml").read_text())["base_commit"])
+    head = head_state(REPO)
+    out.mkdir(parents=True)
+    base = create_base_tree(REPO, baseline, out / "base")
+    if any(p["base"] is None or p["base"] != p["head"] for p in kit_fingerprint(REPO, base, KIT_FILES).values()):
+        raise ValueError("The comparison requires the same reference kit at base and head.")
+    visible = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
+    env = {
+        "CUDA_VISIBLE_DEVICES": visible,
+        "HF_HUB_OFFLINE": "1",
+        "HF_DATASETS_OFFLINE": "1",
+        "HF_DATASETS_CACHE": str(out / "datasets-cache"),
+        "HF_MODULES_CACHE": str(out / "modules"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "REF_CANON": "",
+        "REF_SIGNALS": "",
+    }
+    point = Point(args.seq, args.batch)
+    config, model, data = _prepare(base, out, point, args.steps, args.documents, env)
+    report = {
+        "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
+        "base_commit": baseline,
+        "head": head,
+        "model": model,
+        "dataset": data,
+        "config_sha256": file_sha256(config),
+        "sequence_length": args.seq,
+        "batch_size": args.batch,
+        "steps": args.steps,
+        "repeats": args.repeats,
+        "launches": [],
+    }
+    result_path = out / "comparison.json"
+    _write(result_path, report)
+    trees = {"base": base, "head": REPO}
+    runs = {"base": [], "head": []}
+    plan = [("base", "warmup"), ("head", "warmup")] + [
+        (side, f"repeat-{repeat + 1}") for _, side, repeat in launch_plan([point], args.repeats)
+    ]
+    for side, name in plan:
+        if head_state(REPO) != head or file_sha256(config) != report["config_sha256"]:
+            raise ValueError("The checkout or shared recipe changed during the comparison.")
+        directory = out / f"{name}-{side}"
+        directory.mkdir()
+        recording = directory / "recording.json"
+        command = [sys.executable, RECORDER, TRAIN, str(config), f"--output_dir={directory / 'training'}"]
+        print(f"[lfm3] {name} {side}: {directory}", flush=True)
+        status = run_launch(command, trees[side], {**env, "REF_OUT": str(recording)}, directory / "launch.log", 900)
+        report["launches"].append(
+            {"side": side, "stage": name, "status": status, "directory": str(directory), "command": command}
+        )
+        report["elapsed_seconds"] = time.monotonic() - started
+        _write(result_path, report)
+        if status != FITS and status != DOES_NOT_FIT:
+            raise RuntimeError(f"{name} {side} {status}. See {directory / 'launch.log'}")
+        if status == FITS:
+            record = json.loads(recording.read_text()) | {"launch_dir": str(directory)}
+            if problems := recording_problems(record, args.steps, args.seq * args.batch, report["config_sha256"]):
+                raise ValueError(f"Unexpected {', '.join(problems)} in {recording}")
+        else:
+            record = None
+        if name != "warmup":
+            runs[side].append(record)
+    result = judge_point(point, runs["base"], runs["head"], ["batch_digests", "step1_loss", "loss_band", "loss_mean"])
+    records = [run for side_runs in runs.values() for run in side_runs if run is not None]
+    if records:
+        expected = records[0]
+        result["layouts_and_environment_match"] = all(
+            not compare_digests(expected["layout_digests"], run["layout_digests"])
+            and (run["versions"], run["gpu_name"]) == (expected["versions"], expected["gpu_name"])
+            for run in records
+        )
+    report["point"] = result
+    report["elapsed_seconds"] = time.monotonic() - started
+    report["completed_within_30_minutes"] = report["elapsed_seconds"] <= 1800
+    report["complete_and_comparable"] = (
+        result["base_fits"]
+        and result["head_fits"]
+        and result["layouts_and_environment_match"]
+        and all(check["pass"] for check in result["checks"].values())
+        and head_state(REPO) == head
+    )
+    _write(result_path, report)
+    print(f"[lfm3] wrote {result_path}", flush=True)
+    return 0 if report["complete_and_comparable"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

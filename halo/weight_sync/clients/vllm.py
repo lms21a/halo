@@ -116,6 +116,7 @@ class VLLMWeightSyncClient(WeightSyncClientBase):
     # Inkling 2's quantized experts take an adapter with Halo's source patch (docker/vllm/patches/patch_vllm_inkling2.py).
     ADAPTER_EXPERT_MODEL_TYPES = frozenset(INKLING2.model_types)
     UNSERVABLE_MODEL_TYPES = {
+        "lfm3": "vLLM 0.32.0 has no stateful LFM3 short convolution; use rollout_backend: lfm3",
         "zaya": f"{ENGINE_RELEASE} ships no Zaya implementation (agent-docs/models/zaya.md)",
         "mistral4": (
             f"{ENGINE_RELEASE} registers no Mistral4ForCausalLM and maps no mistral4 model_type, so the "

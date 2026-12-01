@@ -14,8 +14,8 @@ from halo.environments.episodes.messages import REASONING_KEYS
 logger = logging.getLogger(__name__)
 
 # The rollout engines a run selects between; a weight-sync client's ``BACKEND_KEY`` carries the same values.
-RolloutBackend = Literal["vllm", "sglang"]
-VLLM_BACKEND, SGLANG_BACKEND = get_args(RolloutBackend)
+RolloutBackend = Literal["vllm", "sglang", "lfm3"]
+VLLM_BACKEND, SGLANG_BACKEND, LFM3_BACKEND = get_args(RolloutBackend)
 
 # The sampling filters' off values by RolloutConfig field, sent on every request: both engines fill an omitted
 # one from the model's generation_config.json. -1 is the top_k off value both accept (SGLang refuses 0).

@@ -30,7 +30,7 @@ from halo.configs.script_arguments import DEFAULT_ANSWER_FIELD, CommonScriptArgu
 from halo.env import DEFAULT_NCCL_TIMEOUT_MINUTES, WATCHDOG_WARN_FRACTION, nccl_timeout
 from halo.environments.rollout_config import (
     ENABLE_THINKING,
-    SGLANG_BACKEND,
+    VLLM_BACKEND,
     RolloutBackend,
     RolloutConfig,
 )
@@ -264,7 +264,7 @@ class AsyncRolloutConfig(
     rollout_backend: RolloutBackend = field(
         default=RolloutConfig.backend,
         metadata={
-            "help": "Inference engine serving rollouts and receiving the weight updates. 'sglang' refuses "
+            "help": "Inference engine serving rollouts and receiving the weight updates. 'lfm3' uses the native actor. 'sglang' refuses "
             "rollout_max_thinking_tokens and must be served from the NCCL-aligned Dockerfile.sglang image with "
             "NCCL_CUMEM_ENABLE=1. "
             "See agent-docs/training-methods/async-grpo/setup.md#rollout-backend."
@@ -272,7 +272,7 @@ class AsyncRolloutConfig(
     )
     rollout_server_url: str = field(
         default=DEFAULT_LOCAL_SERVER_URL,
-        metadata={"help": "Primary rollout-server URL (vLLM or SGLang) for weight sync and generation."},
+        metadata={"help": "Primary rollout-server URL for weight sync and generation."},
     )
     rollout_connection_timeout: float = field(
         default=120.0, metadata={"help": "Timeout in seconds to wait for the rollout server."}
@@ -612,10 +612,10 @@ class AsyncRolloutConfig(
                 "them back to its default."
             )
         # SGLang drops the field silently. The level still steers through the template; this only caps.
-        if self.rollout_backend == SGLANG_BACKEND and self.rollout_max_thinking_tokens is not None:
+        if self.rollout_backend != VLLM_BACKEND and self.rollout_max_thinking_tokens is not None:
             raise ValueError(
-                "rollout_max_thinking_tokens is not supported with rollout_backend='sglang': the "
-                "thinking_token_budget request field is vLLM-only and SGLang would silently ignore it, "
+                f"rollout_max_thinking_tokens is not supported with rollout_backend={self.rollout_backend!r}: the "
+                "thinking_token_budget request field is vLLM-only, "
                 "leaving reasoning uncapped. Steer with the environment's reasoning_effort instead."
             )
 

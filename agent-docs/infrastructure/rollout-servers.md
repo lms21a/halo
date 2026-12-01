@@ -1,7 +1,6 @@
 # Rollout Servers
 
-A rollout server is a **separate inference container**, vLLM 0.32.0 or SGLang 0.5.22, that generates
-the rollouts during RL. The trainer sends prompts over HTTP and pushes updated weights back over a
+A rollout server generates trajectories on GPUs separate from the trainer. Halo serves vLLM 0.32.0 and SGLang 0.5.22 in dedicated images. The [native LFM3 actor](#native-lfm3-actor) runs in a second copy of the training image. The trainer sends prompts over HTTP and pushes updated weights back over a
 per-server NCCL group through the clients in `halo/weight_sync/`; it never imports either engine
 (ABI-incompatible stacks). Inkling 2 is served from a second vLLM tag, `halo:vllm-0.1.dev25249`, and
 takes adapters by path in place of a weight push ([Adapter sync](#adapter-sync)). [Online GRPO](../training-methods/grpo/online.md) is vLLM-only;
@@ -42,6 +41,36 @@ Both engines fill a sampling field a request omits from the model's `generation_
 A model default such as Qwen3.6's `top_k: 20` then never filters the distribution the trainer scores.
 
 Use vLLM unless a run needs SGLang specifically.
+
+## Native LFM3 actor
+
+Use the same checkout on the actor and trainer. Start these in separate shells inside the public Halo training
+image on one node, with two visible GPUs. The example uses four rollout workers and a short GRPO run.
+
+```bash
+CUDA_VISIBLE_DEVICES=1 python scripts/inference/lfm3_server.py --model LiquidAI/LFM3-1.7B \
+  --revision 1da06bec6a819da10b54c67e5c90972b46d81871 --max-model-len 4096 --max-batch-size 4
+```
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python scripts/training/grpo/environmental.py examples/grpo/environmental/lfm3/lfm3-1.7b-native.yaml
+```
+
+The native actor reports its protocol and launch ID on `/server_info`. It returns the rendered prompt IDs,
+sampled token IDs and log probabilities. Tool arguments are decoded before rendering the next turn.
+`--sliding-kv-cache` selects circular storage for sliding attention layers. Global attention retains the full prefix.
+BF16 is the default for projections and KV. Use `--fp8-resident` for FP8 projection storage and in-place refresh,
+`--fp8-projections` to keep the BF16 projection weights too, and `--kv fp8` or `--kv int4` for a lower-precision cache.
+Measure each precision against BF16 on the same prompts, including sampled and teacher-forced log probabilities.
+`--fuse-fp8-norm` combines RMS normalization and projection input quantization. With `--reuse-prefixes`, later
+tool turns can reuse a parked request's KV and convolution state within the same policy. The [actor guide](lfm3-native-actor.md)
+describes which requests can reuse a prefix and the extra graph memory it takes.
+
+A push drains the active batch and queues incoming requests. The actor receives checkpoint tensors over NCCL,
+stages one complete policy in host memory, then updates its packed buffers before generation resumes.
+A failed copy keeps the actor unavailable until a complete refresh succeeds. The receiver accepts full weights
+and serves one GPU per actor process. The ordinary and circular-cache paths still require verification on the
+target GPU. For a [learner baseline](../models/lfm3.md), the supervised trainer can run independently of the actor.
 
 ## Weight sync
 
@@ -684,15 +713,16 @@ GptOss's interleaved pair. What differs is which families each pinned release ca
 update for; each client declares those with the loader fact (`UNSERVABLE_MODEL_TYPES`), which the
 [construction gate](#construction-gates) quotes.
 
-| Family (`model_type`) | vLLM 0.32.0 | SGLang 0.5.22 | Loader fact |
-|---|:--:|:--:|---|
-| Mistral4 (`mistral4`) | ✗ | ✗ | neither registers a class ([Mistral4](../models/mistral4.md#serving)) |
-| Ling 3.0 (`bailing_hybrid`) | ✗ | ✗ | both register `BailingMoeV3ForCausalLM`; no online update into it is validated |
-| Ring (`bailing_moe_linear`) | ✗ | ✗ | the checkpoints declare `BailingMoeLinearV2ForCausalLM`; both register `BailingMoeV2_5ForCausalLM` |
-| Zaya (`zaya`) | ✗ | ✗ | vLLM ships no class; SGLang's loader reads the pre-transformers-5.14 per-expert checkpoint (`zaya_block.experts.local_experts.N.linear_fc1`) |
-| DeepSeek-V4 (`deepseek_v4`) | ✗ | ✗ | both map per-expert `w1/w2/w3` where the gather emits the fused pair |
-| Laguna (`laguna`) | ✓ | ✗ | SGLang's `load_weights` asserts every routed-expert tensor of every sparse layer per call; vLLM's loader drops the exported balancing bias ([Callbacks](../training-methods/callbacks.md#moe-balancing-modes)) |
-| Step-3.7 (`step3p7`, `step3p5`) | ✓ | ✗ | `Step3p5ForCausalLM.load_weights` asserts full parameter coverage per call |
+| Family (`model_type`) | vLLM 0.32.0 | SGLang 0.5.22 | Halo native LFM3 | Loader fact |
+|---|:--:|:--:|:--:|---|
+| Mistral4 (`mistral4`) | ✗ | ✗ | ✗ | neither registers a class ([Mistral4](../models/mistral4.md#serving)) |
+| Ling 3.0 (`bailing_hybrid`) | ✗ | ✗ | ✗ | both register `BailingMoeV3ForCausalLM`; no online update into it is validated |
+| Ring (`bailing_moe_linear`) | ✗ | ✗ | ✗ | the checkpoints declare `BailingMoeLinearV2ForCausalLM`; both register `BailingMoeV2_5ForCausalLM` |
+| Zaya (`zaya`) | ✗ | ✗ | ✗ | vLLM ships no class; SGLang's loader reads the pre-transformers-5.14 per-expert checkpoint (`zaya_block.experts.local_experts.N.linear_fc1`) |
+| DeepSeek-V4 (`deepseek_v4`) | ✗ | ✗ | ✗ | both map per-expert `w1/w2/w3` where the gather emits the fused pair |
+| Laguna (`laguna`) | ✓ | ✗ | ✗ | SGLang's `load_weights` asserts every routed-expert tensor of every sparse layer per call; vLLM's loader drops the exported balancing bias ([Callbacks](../training-methods/callbacks.md#moe-balancing-modes)) |
+| Step-3.7 (`step3p7`, `step3p5`) | ✓ | ✗ | ✗ | `Step3p5ForCausalLM.load_weights` asserts full parameter coverage per call |
+| LFM3 (`lfm3`) | ✗ | ✗ | ✓ | The native actor keeps the short-convolution state across decode steps. |
 
 Inkling, Inkling 2, Qwen3-Next, Nemotron-H and Cohere2 MoE are refused on both engines by their
 family spec ([construction gates](#construction-gates)); Inkling 2 runs on vLLM under [adapter sync](#adapter-sync)

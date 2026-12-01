@@ -45,7 +45,7 @@ def test_the_push_leaves_out_only_the_recorded_names(pushed_names):
     assert accepted - pushed_names == set(_RECORD["left_out"])
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 def test_the_family_passes_both_construction_gates_on_every_engine(backend):
     model = ep_model("glm5_next")
     reject_unsyncable_config(model.config, backend)

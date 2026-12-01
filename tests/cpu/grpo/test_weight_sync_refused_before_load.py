@@ -73,14 +73,22 @@ def test_an_engine_fact_is_settled_off_the_config_too(backend):
             reject_unsyncable_config(_config(model_type), backend)
 
 
+def test_native_lfm3_requires_the_dense_root_family():
+    reject_unsyncable_config(_config("lfm3"), "lfm3")
+    wrapper = types.SimpleNamespace(model_type="example_vlm", get_text_config=lambda: _config("lfm3"))
+    for other in (_config("qwen3"), _config("lfm2"), wrapper):
+        with pytest.raises(ValueError, match="serves only .*lfm3"):
+            reject_unsyncable_config(other, "lfm3")
+
+
 @pytest.mark.parametrize("model_type", QWEN4_EXP.model_types)
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 def test_flash_next_passes_the_construction_gate_on_both_engines(model_type, backend):
     """SGLang's padded copy of the hyper-connection mix-up weight is refused by the server preflight, not here."""
     reject_unsyncable_config(_config(model_type), backend)
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 @pytest.mark.parametrize("model_type", _REFUSED)
 def test_every_refused_family_is_told_what_to_run_instead(model_type, backend):
     with pytest.raises(ValueError, match="does not support weight sync") as refusal:
@@ -89,7 +97,7 @@ def test_every_refused_family_is_told_what_to_run_instead(model_type, backend):
     assert (REPO_ROOT / "agent-docs/training-methods/grpo/offline.md").is_file()
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 @pytest.mark.parametrize("route", sorted(_ROUTES))
 def test_the_construction_gate_says_the_same_on_a_built_model(route, backend):
     with pytest.raises(ValueError, match="Train it offline") as refusal:

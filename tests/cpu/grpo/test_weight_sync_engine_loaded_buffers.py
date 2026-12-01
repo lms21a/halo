@@ -149,7 +149,7 @@ def test_a_lora_push_carries_the_bias_under_its_hub_name():
         assert torch.equal(pushed[name], bias)
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 def test_a_gate_under_modules_to_save_pushes_the_bias_it_routes_with(backend):
     """``lora_modules_to_save: [gate]`` is a documented target: it puts PEFT's wrapper between the layer and the buffer,
     and the trainable copy behind it is the one that routes."""
@@ -169,7 +169,7 @@ def test_a_gate_under_modules_to_save_pushes_the_bias_it_routes_with(backend):
         assert name.replace(_BIAS, "gate.weight") in pushed
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 def test_the_bias_reaches_the_wire_of_both_engines(backend):
     """SGLang needs it less, as its loader copies name by name, and takes it as a parameter of the same name."""
     model = ep_model("bailing_moe")
@@ -200,7 +200,7 @@ def test_the_left_out_table_names_only_syncable_families():
     assert set(_LEFT_OUT_OF_THE_PUSH) <= set(syncable_moe_families())
 
 
-@pytest.mark.parametrize("backend", rollout_backends())
+@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
 def test_a_declared_buffer_the_layer_lost_is_refused_at_construction(backend):
     """An upstream rename would otherwise raise mid-push, after the engine already took a chunk."""
     model = ep_model("bailing_moe")

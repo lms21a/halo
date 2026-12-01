@@ -31,6 +31,24 @@ def _store_bootstrapped_communicator():
             default_pg.bound_device_id = bound
 
 
+def join_weight_update_group(
+    store, group_name: str, world_size: int, rank: int, timeout_s: float
+) -> dist.ProcessGroup:
+    """Join the named NCCL group through its own store, independently of the training process group."""
+    with _store_bootstrapped_communicator():
+        group, _ = c10d._new_process_group_helper(
+            world_size,
+            rank,
+            [],
+            c10d.Backend("nccl"),
+            dist.PrefixStore(group_name, store),
+            group_name=group_name,
+            timeout=timedelta(seconds=timeout_s),
+        )
+    c10d._world.pg_group_ranks[group] = {i: i for i in range(world_size)}
+    return group
+
+
 def build_weight_update_group(
     master_address: str,
     listener: RendezvousListener,
@@ -49,25 +67,12 @@ def build_weight_update_group(
     if device.type == "cuda":
         torch.cuda.set_device(device)
     store = listener.start_store(master_address, world_size, timeout_s=store_timeout_s, wait_for_workers=False)
-    # SGLang prefixes its store with the group name; an unprefixed one here reads different keys and hangs.
-    prefixed = dist.PrefixStore(group_name, store)
     try:
-        with _store_bootstrapped_communicator():
-            group, _ = c10d._new_process_group_helper(
-                world_size,
-                0,
-                [],
-                c10d.Backend("nccl"),
-                prefixed,
-                group_name=group_name,
-                timeout=timedelta(seconds=group_timeout_s),
-            )
+        group = join_weight_update_group(store, group_name, world_size, 0, group_timeout_s)
     except Exception:
         # So the failed attempt does not keep the port from a retry.
         listener.free_port()
         raise
-    # Not a subset of the trainer's world; without SGLang's identity rank map `broadcast(src=0)` cannot find the root.
-    c10d._world.pg_group_ranks[group] = {i: i for i in range(world_size)}
     logger.info(
         f"Weight-update group formed: rank 0 of {world_size} at {master_address}:{listener.port} (group {group_name!r})"
     )

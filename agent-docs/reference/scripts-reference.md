@@ -62,6 +62,7 @@ Which parallelism axes each trainer takes: [Trainer compatibility](trainer-archi
 
 | Script | Description |
 |--------|-------------|
+| `scripts/inference/lfm3_server.py` | [Native LFM3 actor](../infrastructure/rollout-servers.md#native-lfm3-actor) for async GRPO |
 | `scripts/inference/generation/openai_batched_generation.py` | Async batched generation with OpenAI-compatible API. Every request goes out as plain text, so rows carrying a structured `response_format` (any `type` but `text`) are refused before generation; the reward-model scripts honor one |
 | `scripts/inference/reward_model/rejection_sample.py` | Rejection-sampled preference (`--output_format preference`, the default) or offline-GRPO (`offline_grpo`) dataset generation: hypotheses from any OpenAI-compatible endpoint, scored by a local reward model. A hypothesis the endpoint cut at `--max_tokens` is dropped rather than scored as if it had finished, and a row left with fewer than two usable hypotheses is skipped; both counts are in the run summary. Each generated turn is written as `{role, content}` plus the reply's non-null extras (an engine's `reasoning_content`); null reply fields are dropped |
 | `scripts/inference/reward_model/score.py` | Score datasets using reward models. A response cut at `--max_tokens` is dropped and counted (`truncated=`) rather than scored as if it had finished. The scored turn is `{role, content}` plus the reply's non-null extras (an engine's `reasoning_content`) |

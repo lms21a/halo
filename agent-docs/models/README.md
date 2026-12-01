@@ -147,6 +147,7 @@ Each family page covers its model-specific caveats (attention quirks, checkpoint
 - [Gemma 4 MoE](gemma4.md): router outside the EP-wrapped module.
 - [Bailing MoE / Ling](bailing.md): softmax GQA + shared experts; needs `trust_remote_code`.
 - [LFM-2 MoE](lfm2.md): sigmoid routing with optional expert-bias buffer.
+- [LFM3](lfm3.md) covers the dense learner and the native rollout actor for LiquidAI/LFM3-1.7B.
 - [Mistral4 MoE](mistral4.md): Mistral3 VLM text backbone, MLA attention.
 - [Ministral 3](ministral3.md): dense `mistral3` composites (Pixtral + `ministral3`), loaded whole; LoRA targets the language model by regex.
 - [DeepSeek-V4](deepseek-v4.md): hash-routing bootstrap + top-k MoE, compressed sparse attention, eager-only.

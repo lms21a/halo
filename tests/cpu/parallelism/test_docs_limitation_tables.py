@@ -342,6 +342,10 @@ def test_the_engine_table_ticks_match_the_clients_unservable_model_types(backend
         model_types = re.findall(r"`([a-z0-9_]+)`", row[0])
         assert model_types, f"{_ROLLOUT_SERVERS.name} row {row[0]!r} names no model_type"
         {"✗": refused, "✓": taken}[row[column]].update(model_types)
+    if client.SUPPORTED_MODEL_TYPES is not None:
+        assert taken == client.SUPPORTED_MODEL_TYPES, backend
+        assert not refused & taken, backend
+        return
     assert refused == set(client.UNSERVABLE_MODEL_TYPES), backend
     assert not taken & set(client.UNSERVABLE_MODEL_TYPES), backend
 

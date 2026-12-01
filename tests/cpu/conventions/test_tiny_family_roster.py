@@ -258,7 +258,7 @@ def test_every_engine_runs_the_push_exactness_rows_of_every_family_it_takes():
         ("qwen4_exp_text", "sglang"),
     }
     registry = ep_layer_class_by_model_type()
-    for backend in rollout_backends():
+    for backend in rollout_backends(general_purpose_only=True):
         refused = resolve_weight_sync_client(backend).UNSERVABLE_MODEL_TYPES
         served = {row.family for row, _ in rows if row.backend == backend}
         for family in syncable_moe_families():

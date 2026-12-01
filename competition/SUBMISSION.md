@@ -7,36 +7,29 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: opt-hf
 - Model: LiquidAI/LFM3-1.7B
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- The measurement category and reference point are open. The stock kit has no LFM3 row.
 - Team lead: @lms21a
 - Branch of the public fork that holds the final code: <!-- for example work -->
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Halo can serve the dense LFM3 policy during async GRPO, including tool turns, and refresh the actor from the learner's weights. Its circular KV cache bounds the sliding layers' storage by their attention window. On the learner, recomputing packed convolution windows and the SwiGLU product reduces the activations retained for backward. An optional AdamW optimizer keeps its moments in host memory.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+GPU measurements are pending.
 
 ## How to reproduce
 
-```bash
-# the one command from run.command in submission.yaml
-```
-
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+The [learner recipe](../agent-docs/models/lfm3.md) and [actor and trainer launch commands](../agent-docs/infrastructure/rollout-servers.md#native-lfm3-actor) are available for development. The measured reproduction command is pending.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+The base model and tokenizer come from the [pinned LiquidAI LFM3 release](https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871).
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The baseline and the changed checkout can both load the pinned LiquidAI learner. A live comparison against the native actor requires a separate baseline because the competition base lacks that backend. Quantized projections and caches need their own log-probability comparisons.
 
 ## Acknowledgment
 

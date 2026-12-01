@@ -75,6 +75,7 @@ class SGLangWeightSyncClient(WeightSyncClientBase):
     # With no final chunk to ride on, the flush is requested directly, or the new weights serve a stale cache.
     CACHE_FLUSH_ENDPOINT = "/flush_cache"
     UNSERVABLE_MODEL_TYPES = {
+        "lfm3": "SGLang 0.5.22 cannot preserve LFM3 convolution state between tokens; use rollout_backend: lfm3",
         "mistral4": f"{ENGINE_RELEASE} registers no Mistral4 model class (agent-docs/models/mistral4.md#serving)",
         **unservable_bailing_model_types(ENGINE_RELEASE),
         "zaya": (

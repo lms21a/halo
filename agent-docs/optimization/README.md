@@ -14,6 +14,7 @@ Memory reduction, throughput, and hardware utilization during training. The [GPU
 - [PEFT (LoRA)](peft.md): train a few percent of parameters at about half the memory, across EP and CP (attention-only under ETP; rejected under TP, EP+TP and PP), with merge-back to a standalone checkpoint.
 - [BF16 optimizer](bf16-optimizer.md): AdamW with bf16 masters and stochastic rounding at 6 bytes per parameter. Auto-enabled with `bf16: true` on FSDP/EP/TP.
 - [FlashAdamW](flash-adamw.md): quantized 8-bit states and 24-bit masters (about 5 bytes per parameter) with AdamW-matching convergence. Set `optim: flash_adamw`.
+- [AdamW with host moments](offloaded-adamw.md) runs fused AdamW on the GPU with both moments in pinned host memory. Set `optim: offloaded_adamw` for an unsharded model.
 - [Low-precision compute (FP8/FP4)](low-precision-moe-kernels.md): FP8/FP4 matmul over bf16 masters and checkpoints, as a QAT oracle plus a block-scaled weight export (`scripts/after_training/quantize_to_lowp.py`). The same page holds the fused dequantization of the frozen NVFP4/MXFP8 expert banks Inkling 2 trains over ([Frozen expert banks](low-precision-moe-kernels.md#frozen-expert-banks)).
 - [Allocator](throughput-benchmarks.md#allocator-expandable-segments): `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` lowers peak reserved memory on dense runs at unchanged throughput; the dense SFT, DPO and SMPO examples launch with it, an EP run sets it only to fit.
 

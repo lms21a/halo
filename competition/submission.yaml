@@ -34,7 +34,7 @@ partner_tracks: []
 title: "Native LFM3 rollouts and memory-efficient dense training in Halo"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Adds a native LFM3 actor to Halo async GRPO with in-place policy updates and optional circular KV storage. The learner recomputes intermediate activations for packed convolution and SwiGLU, and can offload AdamW moments to host memory."
+description: "Adds a native LFM3 actor to Halo async GRPO with in-place policy updates and optional circular KV storage. The learner recomputes intermediate activations for packed convolution, RMSNorm and SwiGLU, and can offload AdamW moments to host memory."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it

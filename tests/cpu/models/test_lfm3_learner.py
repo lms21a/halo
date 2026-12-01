@@ -8,7 +8,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 from transformers.models.lfm3 import Lfm3Config
-from transformers.models.lfm3.modeling_lfm3 import Lfm3MLP, Lfm3RotaryEmbedding
+from transformers.models.lfm3.modeling_lfm3 import Lfm3MLP, Lfm3RMSNorm, Lfm3RotaryEmbedding
 
 from halo.model_loading.model_preparation import apply_family_patches
 from halo.models.families import lfm3
@@ -68,9 +68,45 @@ def test_hooked_down_projection_keeps_its_output():
         torch.testing.assert_close(mlp(inputs), without + 5)
 
 
+@pytest.mark.parametrize("weight_dtype", [torch.bfloat16, torch.float32])
+def test_rmsnorm_saves_narrow_input_and_preserves_autocast_gradients(weight_dtype):
+    config = build_tiny_lfm3().config
+    apply_family_patches(config, "eager")
+    norm = Lfm3RMSNorm(128).to(dtype=weight_dtype).train()
+    with torch.no_grad():
+        norm.weight.copy_(torch.linspace(0.5, 1.5, 128))
+    x = torch.linspace(-3, 2, 128 * 24).reshape(3, 8, 128).transpose(0, 1).bfloat16().requires_grad_()
+    probe = torch.cos(x.detach().float()).to(weight_dtype)
+
+    def evaluate(call):
+        saved = []
+
+        def record(tensor):
+            saved.append((tensor.dtype, tensor.numel(), tensor.data_ptr()))
+            return tensor
+
+        with (
+            torch.autocast("cpu", dtype=torch.bfloat16),
+            torch.autograd.graph.saved_tensors_hooks(record, lambda t: t),
+        ):
+            output = call(x)
+        return (output, *torch.autograd.grad(output, (x, norm.weight), probe)), saved
+
+    original = inspect.unwrap(type(norm).forward)
+    expected, stock_saved = evaluate(lambda states: original(norm, states))
+    observed, saved = evaluate(norm)
+    for actual, reference in zip(observed, expected, strict=True):
+        torch.testing.assert_close(actual, reference, rtol=0, atol=0)
+    assert any(dtype == torch.float32 and size == x.numel() for dtype, size, _ in stock_saved)
+    assert [(dtype, size, ptr) for dtype, size, ptr in saved if size] == [(x.dtype, x.numel(), x.data_ptr())]
+
+
 def test_verified_remote_conv_rebuilds_its_window(tmp_path, monkeypatch):
     class RemoteMLP(Lfm3MLP):
         forward = inspect.unwrap(Lfm3MLP.forward)
+
+    class RemoteRMSNorm(Lfm3RMSNorm):
+        forward = inspect.unwrap(Lfm3RMSNorm.forward)
 
     class RemoteConv(torch.nn.Module):
         conv_kernel_size = 7
@@ -85,7 +121,7 @@ def test_verified_remote_conv_rebuilds_its_window(tmp_path, monkeypatch):
             return torch.einsum("bctk,ck->bct", windows * (ids == ids[..., -1:]).unsqueeze(1), self.weight)
 
     remote = ModuleType("lfm3_test_modeling")
-    remote.Lfm3MLP, remote.Lfm3ShortConv = RemoteMLP, RemoteConv
+    remote.Lfm3MLP, remote.Lfm3RMSNorm, remote.Lfm3ShortConv = RemoteMLP, RemoteRMSNorm, RemoteConv
     RemoteMLP.__module__ = remote.__name__
     path = tmp_path / "modeling.py"
     path.write_bytes(b"test model source")

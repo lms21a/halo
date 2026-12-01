@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 """BF16 learner gradients and document isolation through a width-seven native HF LFM3 on one GPU."""
 
+import inspect
+
 import torch
 import torch.nn.functional as F
 
@@ -27,6 +29,24 @@ def _product_gradients():
         torch.testing.assert_close(observed, expected, rtol=0, atol=0)
 
 
+def _norm_gradients():
+    model = build_tiny_lfm3().cuda().train()
+    apply_family_patches(model.config, "eager")
+    norm = model.model.layers[0].operator_norm
+    x = torch.linspace(-2, 3, 32 * 128, device="cuda").reshape(1, 32, 128).bfloat16().requires_grad_()
+    grad = torch.cos(x.float()).detach().bfloat16()
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        reference = inspect.unwrap(type(norm).forward)(norm, x)
+        output = norm(x)
+    torch.testing.assert_close(output, reference, rtol=0, atol=0)
+    for observed, expected in zip(
+        torch.autograd.grad(output, (x, norm.weight), grad),
+        torch.autograd.grad(reference, (x, norm.weight), grad),
+        strict=True,
+    ):
+        torch.testing.assert_close(observed, expected, rtol=0, atol=0)
+
+
 def _packed_decoder():
     model = build_tiny_lfm3().cuda().train()
     apply_family_patches(model.config, "eager")
@@ -47,6 +67,7 @@ def _packed_decoder():
 def run(ctx) -> dict:
     checks = {}
     record_check(checks, "bf16_product_outputs_and_gradients", _product_gradients)
+    record_check(checks, "bf16_rmsnorm_outputs_and_gradients", _norm_gradients)
     record_check(checks, "packed_document_logits_and_input_gradients", _packed_decoder)
     return {"checks": checks}
 

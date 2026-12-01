@@ -100,6 +100,29 @@ def _patch_mlp(owner: type) -> None:
     patch_layer_forward(owner, forward)
 
 
+def _patch_rmsnorm(owner: type) -> None:
+    original = owner.forward
+    if getattr(original, "_halo_lfm3_norm", False):
+        return
+    verify_upstream_parameters(original, ("self", "hidden_states"), "LFM3 RMSNorm recomputation")
+
+    @functools.wraps(original)
+    def forward(self, hidden_states):
+        if (
+            not self.training
+            or not torch.is_grad_enabled()
+            or hidden_states.dtype not in (torch.bfloat16, torch.float16)
+            or not (hidden_states.requires_grad or self.weight.requires_grad)
+        ):
+            return original(self, hidden_states)
+        # The original normalizes in FP32, rounds the normalized result to the input dtype, then multiplies
+        # by the weight. Replay it under the original autocast context to keep both rounding points in backward.
+        return checkpoint(original, self, hidden_states, use_reentrant=False, preserve_rng_state=False)
+
+    forward._halo_lfm3_norm = True
+    patch_layer_forward(owner, forward)
+
+
 def _conv_layout(boundaries: torch.Tensor) -> tuple[torch.Tensor, int] | None:
     """Put six zeros between adjacent documents. All positions in a row stay contiguous when it holds one document."""
     batch, length = boundaries.shape
@@ -248,8 +271,9 @@ def apply_lfm3_patches() -> None:
         return
     _patch_native_convolutions(native)
     _patch_native_documents(native)
+    _patch_rmsnorm(native.Lfm3RMSNorm)
     _patch_mlp(native.Lfm3MLP)
-    logger.info("LFM3 uses ATen width-seven convolution and recomputes the SwiGLU product during training.")
+    logger.info("LFM3 uses ATen width-seven convolution and recomputes narrow RMSNorm and the SwiGLU product.")
 
 
 def patch_remote_lfm3_learner(module) -> None:
@@ -278,5 +302,6 @@ def patch_remote_lfm3_learner(module) -> None:
         return checkpoint(original, self, hidden_states, seq_idx, use_reentrant=False, preserve_rng_state=False)
 
     cls._segmented_conv = segmented
+    _patch_rmsnorm(module.Lfm3RMSNorm)
     _patch_mlp(mlp)
-    logger.info("Liquid LFM3 recomputes packed convolution windows and the SwiGLU product during training.")
+    logger.info("Liquid LFM3 recomputes narrow RMSNorm, packed convolution windows and the SwiGLU product.")

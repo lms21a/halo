@@ -13,7 +13,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-Halo can serve the dense LFM3 policy during async GRPO, including tool turns, and refresh the actor from the learner's weights. Its circular KV cache bounds the sliding layers' storage by their attention window. On the learner, recomputing packed convolution windows and the SwiGLU product reduces the activations retained for backward. An optional AdamW optimizer keeps its moments in host memory.
+Halo can serve the dense LFM3 policy during async GRPO, including tool turns, and refresh the actor from the learner's weights. Its circular KV cache bounds the sliding layers' storage by their attention window. The learner recomputes packed convolution windows, RMSNorm intermediates and the SwiGLU product during backward. An optional AdamW optimizer keeps its moments in host memory.
 
 ## Result
 

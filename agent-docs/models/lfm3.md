@@ -6,6 +6,8 @@ The dense `LiquidAI/LFM3-1.7B` learner interleaves width-seven causal convolutio
 
 Each dense MLP retains its gate and up projections. Backward recomputes the elementwise SwiGLU product for the down-projection weight gradient. The input projections run once. A hook or adapter on the down projection selects the original module call so its output and gradients still reach the learner.
 
+For BF16 and FP16 inputs, RMSNorm retains the input in its original dtype. Backward rebuilds the FP32 normalization with the same PyTorch reduction and the same cast before the learned scale. The full-width FP32 intermediates are released between layers.
+
 Liquid's packed training convolution builds seven input values per token and channel and masks values from earlier documents. Halo checkpoints this operation. Backward rebuilds the windows with Liquid's original `einsum`, preserving its BF16 gradient reduction order. Only the active convolution needs its expanded windows in memory. Liquid's decoding path continues to update its own convolution cache.
 
 ## Model loading

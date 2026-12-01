@@ -10,6 +10,7 @@ from pathlib import Path
 
 import torch
 
+from halo.model_loading.model_preparation import apply_family_patches
 from halo.trainers.grpo.rollout.weight_push import sync_weights_to_client
 from halo.weight_sync.clients.lfm3 import LFM3WeightSyncClient
 from tests.common.harness import gpu_test_main
@@ -52,6 +53,7 @@ def run(ctx) -> dict:
     torch.cuda.set_device(ctx.device)
     checkpoint = Path(ctx.output_dir) / "lfm3"
     model = build_tiny_lfm3()
+    apply_family_patches(model.config, "eager")
     model.save_pretrained(checkpoint)
     tokenizer = word_level_tokenizer([f"word{i}" for i in range(model.config.vocab_size - 2)])
     for token in ("bos", "eos", "pad"):

@@ -1,0 +1,467 @@
+"""C sources and differential test inputs for the assembly recovery pilot."""
+
+import random
+from collections.abc import Iterator
+from dataclasses import dataclass
+from textwrap import dedent, indent
+
+Case = tuple[int, int, bytes]
+_SIGNATURES = {
+    "scalar": "int32_t f(uint32_t x, uint32_t y)",
+    "read": "int32_t f(const uint8_t *p, size_t n)",
+    "write": "int32_t f(uint8_t *p, size_t n, uint32_t x)",
+}
+
+
+@dataclass(frozen=True)
+class Item:
+    id: str
+    name: str
+    category: str
+    kind: str
+    body: str
+    boundaries: tuple[Case, ...]
+    alphabet: bytes = b""
+
+    @property
+    def signature(self) -> str:
+        return _SIGNATURES[self.kind]
+
+    @property
+    def source(self) -> str:
+        body = indent(dedent(self.body).strip(), "    ")
+        return f"{self.signature} {{\n{body}\n}}\n"
+
+
+def _scalar(*pairs: tuple[int, int]) -> tuple[Case, ...]:
+    return tuple((x, y, b"") for x, y in pairs)
+
+
+def _read(*inputs: bytes) -> tuple[Case, ...]:
+    return tuple((0, 0, payload) for payload in inputs)
+
+
+def _write(*pairs: tuple[int, bytes]) -> tuple[Case, ...]:
+    return tuple((x, 0, payload) for x, payload in pairs)
+
+
+def items() -> list[Item]:
+    """Each source uses one ABI and only data visible in the disassembly."""
+    return [
+        Item(
+            "f01",
+            "signed_sensor",
+            "integer",
+            "read",
+            """
+            if (n < 2) return -4096;
+            int v = p[0] | ((p[1] & 15) << 8);
+            return v >= 2048 ? v - 4096 : v;
+        """,
+            _read(b"", b"\xff", b"\0\0", b"\xff\x07", b"\0\x08", b"\xff\xff", b"\0\xf8!", b"\x01\xf0"),
+        ),
+        Item(
+            "f02",
+            "interleave_nibbles",
+            "integer",
+            "scalar",
+            """
+            unsigned int v = 0;
+            for (unsigned int i = 0; i < 4; i++) {
+                v |= ((x >> i) & 1u) << (2 * i);
+                v |= ((y >> i) & 1u) << (2 * i + 1);
+            }
+            return (int32_t)v;
+        """,
+            _scalar((0, 0), (1, 0), (0, 1), (8, 8), (15, 0), (0, 15), (16, 16)),
+        ),
+        Item(
+            "f03",
+            "rotate_word",
+            "integer",
+            "scalar",
+            """
+            uint32_t v = x & 65535u;
+            uint32_t k = y & 15u;
+            return (int32_t)(((v << k) | (v >> ((16u - k) & 15u))) & 65535u);
+        """,
+            _scalar((1, 0), (1, 15), (1, 16), (1, 17), (0x8000, 1), (0xFFFF0001, 0xFFFFFFFF), (0x55AA, 8)),
+        ),
+        Item(
+            "f04",
+            "round_fixed_point",
+            "integer",
+            "scalar",
+            """
+            uint32_t product = (x & 65535u) * (y & 255u);
+            uint32_t whole = product >> 8;
+            uint32_t rest = product & 255u;
+            if (rest > 128 || (rest == 128 && (whole & 1u))) whole++;
+            return (int32_t)whole;
+        """,
+            _scalar((0, 255), (127, 1), (128, 1), (129, 1), (383, 1), (384, 1), (385, 1), (65535, 255), (65537, 257)),
+        ),
+        Item(
+            "f05",
+            "measurement_band",
+            "branch",
+            "scalar",
+            """
+            uint32_t v = x & 65535u;
+            uint32_t threshold = (y & 255u) + 10u;
+            if (v < threshold) return 0;
+            if (v <= threshold * 2u) return 1;
+            if (v < threshold * 4u) return 2;
+            return 3;
+        """,
+            _scalar((9, 0), (10, 0), (19, 0), (20, 0), (21, 0), (39, 0), (40, 0), (41, 0), (265, 255), (264, 255)),
+        ),
+        Item(
+            "f06",
+            "circular_interval",
+            "branch",
+            "scalar",
+            """
+            uint32_t value = x & 255u;
+            uint32_t lo = y & 255u;
+            uint32_t hi = (y >> 8) & 255u;
+            if (lo <= hi) return value >= lo && value <= hi;
+            return value >= lo || value <= hi;
+        """,
+            _scalar(
+                (9, 0x140A),
+                (10, 0x140A),
+                (20, 0x140A),
+                (21, 0x140A),
+                (50, 0x0A14),
+                (15, 0x0A14),
+                (0, 0x0A14),
+                (5, 0x0505),
+                (6, 0x0505),
+            ),
+        ),
+        Item(
+            "f07",
+            "calendar_length",
+            "branch",
+            "scalar",
+            """
+            if (x == 2) {
+                int leap = (y % 4u == 0 && y % 100u != 0) || y % 400u == 0;
+                return 28 + leap;
+            }
+            if (x == 0 || x > 12) return -1;
+            if (x == 4 || x == 6 || x == 9 || x == 11) return 30;
+            return 31;
+        """,
+            _scalar(*[(month, 2024) for month in range(14)], (2, 1900), (2, 2000), (2, 2023), (2, 2100), (2, 2400)),
+        ),
+        Item(
+            "f08",
+            "nearest_grid_line",
+            "branch",
+            "scalar",
+            """
+            uint32_t v = x & 65535u;
+            uint32_t step = (y & 255u) + 1u;
+            uint32_t lo = v - v % step;
+            return (int32_t)(2u * (v - lo) <= step ? lo : lo + step);
+        """,
+            _scalar((0, 5), (2, 5), (3, 5), (4, 5), (6, 5), (9, 5), (65535, 255), (65535, 0), (4, 4)),
+        ),
+        Item(
+            "f09",
+            "first_decrease",
+            "loop",
+            "read",
+            """
+            for (size_t i = 1; i < n; i++) {
+                if (p[i] < p[i - 1]) return (int32_t)i;
+            }
+            return -1;
+        """,
+            _read(b"", b"a", b"aa", b"ba", b"abcdc", b"bbab", b"\x7f\x80", b"abc"),
+        ),
+        Item(
+            "f10",
+            "longest_plateau",
+            "loop",
+            "read",
+            """
+            size_t best = 0, run = 0;
+            for (size_t i = 0; i < n; i++) {
+                run = (i && p[i] == p[i - 1]) ? run + 1 : 1;
+                if (run > best) best = run;
+            }
+            return (int32_t)best;
+        """,
+            _read(b"", b"a", b"ab", b"abbbb", b"aaabb", b"abbcccaa", b"x" * 64),
+            b"abc",
+        ),
+        Item(
+            "f11",
+            "last_local_peak",
+            "loop",
+            "read",
+            """
+            int32_t last = -1;
+            for (size_t i = 1; i + 1 < n; i++) {
+                if (p[i] > p[i - 1] && p[i] > p[i + 1]) last = (int32_t)i;
+            }
+            return last;
+        """,
+            _read(b"", b"a", b"az", b"aza", b"azza", b"azaya", b"zyx", b"\0\xff\x80"),
+        ),
+        Item(
+            "f12",
+            "weighted_digit_sum",
+            "loop",
+            "read",
+            """
+            int32_t sum = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (p[i] < '0' || p[i] > '9') break;
+                sum += (p[i] - '0') * ((i & 1) ? 1 : 3);
+            }
+            return sum;
+        """,
+            _read(b"", b"x9", b"1", b"12", b"21", b"123x9", b"0/9", b"9:2"),
+            b"01239/:",
+        ),
+        Item(
+            "f13",
+            "record_length",
+            "layout",
+            "read",
+            """
+            if (n < 3) return -1;
+            if (p[0] != 0xa5) return -2;
+            unsigned int length = p[1] | ((unsigned int)p[2] << 8);
+            return length > n - 3 ? -3 : (int32_t)length;
+        """,
+            _read(
+                b"",
+                b"\xa5",
+                b"\xa5\0",
+                b"\0\0\0",
+                b"\xa5\0\0",
+                b"\xa5\x02\0ab",
+                b"\xa5\x02\0a",
+                b"\xa5\0\x01ab",
+                b"\xa5\x01\0abc",
+            ),
+        ),
+        Item(
+            "f14",
+            "packed_clock",
+            "layout",
+            "read",
+            """
+            if (n < 2) return -1;
+            uint32_t word = ((uint32_t)p[0] << 8) | p[1];
+            uint32_t h = word >> 11, m = (word >> 5) & 63u, s = (word & 31u) * 2u;
+            if (h >= 24 || m >= 60 || s >= 60) return -2;
+            return (int32_t)(3600u * h + 60u * m + s);
+        """,
+            _read(
+                b"",
+                b"\0",
+                *[w.to_bytes(2, "big") for w in (0, 1, 32, 2048, (23 << 11) | (59 << 5) | 29, 24 << 11, 60 << 5, 30)],
+            ),
+        ),
+        Item(
+            "f15",
+            "count_records",
+            "layout",
+            "read",
+            """
+            size_t pos = 0;
+            int32_t count = 0;
+            while (pos < n) {
+                uint8_t len = p[pos++];
+                if (len > n - pos) return -1;
+                pos += len;
+                count++;
+            }
+            return count;
+        """,
+            _read(b"", b"\0", b"\0\0", b"\x02xy", b"\x02x", b"\x01x\x02yz", b"\x01x\x02y", b"\xff"),
+            bytes(range(5)),
+        ),
+        Item(
+            "f16",
+            "signed_offset",
+            "layout",
+            "read",
+            """
+            if (n < 3) return -1;
+            int value = ((int)p[0] << 8) | p[1];
+            if (p[2] & 1) value -= (value & 32768) ? 65536 : 0;
+            return value;
+        """,
+            _read(b"", b"ab", b"\x12\x34\0", b"\x7f\xff\x01", b"\x80\0\x01", b"\x80\0\xfe", b"\xff\xff\xff"),
+        ),
+        Item(
+            "f17",
+            "compact_repeats",
+            "writes",
+            "write",
+            """
+            (void)x;
+            size_t used = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (used == 0 || p[i] != p[used - 1]) p[used++] = p[i];
+            }
+            return (int32_t)used;
+        """,
+            _write((0, b""), (0, b"a"), (0, b"aaaa"), (0, b"aabcccca"), (0, b"abcd"), (0, b"bbaa"), (0, b"\0\0\xff")),
+            b"abc",
+        ),
+        Item(
+            "f18",
+            "reverse_prefix",
+            "writes",
+            "write",
+            """
+            size_t count = x;
+            if (count > n) count = n;
+            for (size_t i = 0; i < count / 2; i++) {
+                uint8_t v = p[i];
+                p[i] = p[count - i - 1];
+                p[count - i - 1] = v;
+            }
+            return (int32_t)count;
+        """,
+            _write((2, b""), (0, b"abc"), (1, b"abc"), (2, b"abc"), (3, b"abc"), (4, b"abcd!"), (0xFFFFFFFF, b"xyz")),
+        ),
+        Item(
+            "f19",
+            "clip_samples",
+            "writes",
+            "write",
+            """
+            uint8_t limit = (uint8_t)x;
+            int32_t changed = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (p[i] > limit) {
+                    p[i] = limit;
+                    changed++;
+                }
+            }
+            return changed;
+        """,
+            _write((4, b""), (0, b"\0\xff"), (255, b"\0\xff"), (128, b"\x7f\x80\x81"), (257, b"\0\x01\x02")),
+        ),
+        Item(
+            "f20",
+            "decode_deltas",
+            "writes",
+            "write",
+            """
+            uint8_t value = (uint8_t)x;
+            for (size_t i = 0; i < n; i++) {
+                value = (uint8_t)(value + p[i]);
+                p[i] = value;
+            }
+            return value;
+        """,
+            _write((511, b""), (255, b"\x01"), (0, b"\x01\x02\x03"), (10, b"\xff\0\x03"), (0, bytes(range(64)))),
+        ),
+        Item(
+            "f21",
+            "completed_quotes",
+            "state",
+            "read",
+            r"""
+            int quoted = 0, escaped = 0, completed = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (escaped) escaped = 0;
+                else if (quoted && p[i] == '\\') escaped = 1;
+                else if (p[i] == '"') {
+                    if (quoted) completed++;
+                    quoted = !quoted;
+                }
+            }
+            return completed;
+        """,
+            _read(b"", b'"', b'""', b'"a" "b"', rb'"a\"b"', rb'"a\\"', rb'\"x"', rb'"a\"'),
+            b'aa"\\',
+        ),
+        Item(
+            "f22",
+            "nesting_depth",
+            "state",
+            "read",
+            """
+            int depth = 0, maximum = 0;
+            for (size_t i = 0; i < n; i++) {
+                if (p[i] == '(') {
+                    depth++;
+                    if (depth > maximum) maximum = depth;
+                } else if (p[i] == ')') {
+                    if (!depth) return -1;
+                    depth--;
+                }
+            }
+            return depth ? -2 : maximum;
+        """,
+            _read(b"", b"abc", b"(", b")", b")(", b"(a())", b"()()", b"(())("),
+            b"abc()",
+        ),
+        Item(
+            "f23",
+            "count_word_starts",
+            "state",
+            "read",
+            """
+            int in_word = 0, count = 0;
+            for (size_t i = 0; i < n; i++) {
+                uint8_t c = p[i];
+                int letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+                if (letter && !in_word) count++;
+                in_word = letter || (in_word && c >= '0' && c <= '9');
+            }
+            return count;
+        """,
+            _read(b"", b"123", b"9abc", b"abc9x", b"ab_1c", b"9Z0z-4a", b"@A[Z`a{z", b"\x80a\xff9b"),
+            b"aAz09 _",
+        ),
+        Item(
+            "f24",
+            "decimal_with_separators",
+            "state",
+            "read",
+            """
+            int value = 0, need_digit = 1;
+            for (size_t i = 0; i < n; i++) {
+                if (p[i] >= '0' && p[i] <= '9') {
+                    value = value * 10 + (p[i] - '0');
+                    if (value > 9999) return -2;
+                    need_digit = 0;
+                } else if (p[i] == '_' && !need_digit) {
+                    need_digit = 1;
+                } else return -1;
+            }
+            return need_digit ? -1 : value;
+        """,
+            _read(b"", b"0", b"_0", b"0_", b"1_2", b"1__2", b"01", b"9999", b"10_000", b"9a", b"000_000", b"99999?"),
+            b"019_?",
+        ),
+    ]
+
+
+def cases(item: Item, seed: int) -> Iterator[Case]:
+    """Yield boundaries and 64 random inputs, paired across optimization levels."""
+    yield from item.boundaries
+    rng = random.Random(f"{seed}/{item.id}")
+    for index in range(64):
+        x = rng.getrandbits(32) if index % 2 else rng.randrange(65)
+        y = rng.getrandbits(32) if index % 2 else rng.randrange(257)
+        size = rng.randrange(65)
+        if item.kind == "scalar":
+            payload = b""
+        elif item.alphabet and index % 2:
+            payload = bytes(rng.choice(item.alphabet) for _ in range(size))
+        else:
+            payload = rng.randbytes(size)
+        yield x, y, payload

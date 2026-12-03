@@ -1,45 +1,29 @@
-# Submission
+# Function-level x86-64 decompilation
 
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
+The development pilot for `ft-inkling` targets `thinkingmachines/Inkling-2-Mini`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission is pending.
 
-## Track
+## Evaluation
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+The pilot gives the model a C signature and the Intel-syntax disassembly of a single function. GCC compiles each of the 24 original functions at `-O0` and `-O2`. Each of the 48 prompts contains one disassembly. The grader links the exact object shown in each prompt and runs it on the same inputs as the recovered C. It compares return values and the full backing buffer, including bytes outside the logical output. The score counts functions that pass every case at both levels. The report also gives individual verdicts and pass counts by level.
 
-## What changed and why
-
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
-
-## Result
-
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
-
-## How to reproduce
+Run the pilot from the checkout root on x86-64 Linux with Python 3.12, GCC, GNU binutils, static glibc, util-linux, libseccomp and Bubblewrap with user namespaces enabled. To score a model served on a local OpenAI-compatible endpoint, choose a new path for the saved answers.
 
 ```bash
-# the one command from run.command in submission.yaml
+python competition/decompilation/pilot.py evaluate --endpoint http://localhost:8000/v1 \
+  --model thinkingmachines/Inkling-2-Mini --seed 42 --save-answers /tmp/pilot-answers.jsonl
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+To use another inference tool, export the prompts, then save one JSON object per line with the prompt's `id`, its `prompt_sha256` and the model's first response as `answer`. Use the same compiler and binutils versions for export and grading. Missing answers count as failures.
 
-## What it builds on
+```bash
+python competition/decompilation/pilot.py prompts > /tmp/pilot-prompts.jsonl
+python competition/decompilation/pilot.py grade --answers /tmp/pilot-answers.jsonl --seed 42
+```
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+## Scope
 
-## Limits
-
-<!-- Where it does not help, what it costs, what you did not test. -->
+The C functions and their test cases were written for this pilot. Each function has fixed boundary cases and 64 seeded inputs. Byte arrays range from 0 to 64 bytes. A pass means the outputs agreed on those inputs. They are public development fixtures once released. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Base and trained model scores are pending.
 
 ## Acknowledgment
 
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
-
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD -->
+- Rules read and accepted by: @lms21a, 2026-12-01

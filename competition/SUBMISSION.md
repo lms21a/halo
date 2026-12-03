@@ -4,7 +4,9 @@ Team lead: @lms21a
 
 This project enters `opt-hf` in the `sft-step-time` category with `LiquidAI/LFM3-1.7B`. The public submission branch is undecided.
 
-The single-GPU SFT recipe uses LiquidAI's text decoder, including its gated short convolutions and sliding-window attention. Halo fuses the SiLU activation and gate product in each decoder MLP. The development benchmark keeps the forward projections in BF16, saves the gates in INT8 groups of 128 and uses tensor-scaled E4M3 for the MLP backward products. A second kernel rotates queries and keys together using the release tables for full and sliding attention. Both revisions use the release RMSNorm. The default comparison uses release cross-entropy. Optional memory experiments fuse the head and cross-entropy with Liger or recompute selected MLP gate projections during backward. Two further options fuse the width-seven convolution with its gates and checkpoint the attention sublayers.
+The single-GPU SFT recipe uses LiquidAI's text decoder, including its gated short convolutions and sliding-window attention. Halo fuses the SiLU activation and gate product in each decoder MLP. The development benchmark keeps the forward projections in BF16, saves the gates in INT8 groups of 128 and uses tensor-scaled E4M3 for the MLP backward products. The MLP packs the two projection weights directly into one E4M3 backward operand. A second kernel rotates queries and keys together using the release tables for full and sliding attention. Both revisions use the release RMSNorm.
+
+The default comparison uses release cross-entropy. Optional memory experiments fuse the head and cross-entropy with Liger or recompute selected MLP gate projections during backward. Two further options fuse the width-seven convolution with its gates and checkpoint the attention sublayers.
 
 ## Measurement
 
@@ -12,7 +14,7 @@ Validation on competition hardware and the full step-time sweep are pending. The
 
 ## What it builds on
 
-The model, tokenizer and modeling code come from [LiquidAI's pinned release](https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871). The MLP and rotary fusions follow the team's SimplePT LFM3 learner (commit `fee259a`). The training convolution adapts SimplePT's gated depthwise kernel to the release's seven taps and batched document IDs. The experimental precision modes come from the team's SimplePT commit `7145e1e`. SimplePT uses Liger Kernel's paired Q/K layout. Halo supplies the family patching and kernel warmup. Optional host moment storage uses the team's earlier Halo fused AdamW implementation. This work covers the text model on one GPU.
+The model, tokenizer and modeling code come from [LiquidAI's pinned release](https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871). The MLP and rotary fusions follow the team's SimplePT LFM3 learner (commit `fee259a`). The training convolution adapts SimplePT's gated depthwise kernel to the release's seven taps and batched document IDs. The experimental precision modes come from the team's SimplePT commit `7145e1e`. SimplePT uses Liger Kernel's paired Q/K layout. Halo supplies the family patching and kernel warmup. Optional host moment storage uses the team's earlier Halo fused AdamW implementation. A byte budget selects which moment pairs stay on the host. This work covers the text model on one GPU.
 
 ## Acknowledgment
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from halo.optimizers.offloaded_adamw import OffloadedAdamW
+from halo.optimizers.offloaded_adamw import OffloadedAdamW, offloaded_adamw_optimizer_from_args
 from halo.trainers.construction.optimizer_selection import build_optimizer, resolve_bf16_optimizer
 from tests.common.optimizer_state import assert_optimizer_state_bit_exact
 
@@ -99,6 +99,25 @@ def test_checkpoint_hooks_see_saved_and_restored_moments():
     other.register_load_state_dict_post_hook(check_restored)
     other.load_state_dict(saved)
     assert seen == ["pre", "post"]
+
+
+def test_host_budget_and_invalid_optimizer_option():
+    model = torch.nn.Linear(3, 2)
+    args = SimpleNamespace(
+        learning_rate=0.003,
+        adam_beta1=0.9,
+        adam_beta2=0.999,
+        adam_epsilon=1e-8,
+        weight_decay=0.0,
+        optim_args="offload_gib=0",
+    )
+    opt = offloaded_adamw_optimizer_from_args(model, args, ["weight"])
+    model(torch.ones(3)).sum().backward()
+    opt.step()
+    assert not opt._slots
+    args.optim_args = "offload_gib=-1"
+    with pytest.raises(ValueError, match="offload_gib"):
+        offloaded_adamw_optimizer_from_args(model, args, ["weight"])
 
 
 def test_sparse_gradient_is_rejected_before_updating_other_weights():

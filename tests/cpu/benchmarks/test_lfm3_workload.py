@@ -132,7 +132,8 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
             "bf16",
             "--gated-conv",
             "--checkpoint-attention",
-            "--offload-moments",
+            "--offload-gib",
+            "2",
         ],
     )
     monkeypatch.setattr(compare.torch.cuda, "is_available", lambda: True)
@@ -150,7 +151,12 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
     assert not report["point"]["base_fits"] and not report["point"]["head_fits"]
     for side in ("base", "head"):
         for launch in (r for r in report["launches"] if r["side"] == side):
-            for flag in ("--lfm3_gated_conv=true", "--lfm3_checkpoint_attention=true", "--optim=offloaded_adamw"):
+            for flag in (
+                "--lfm3_gated_conv=true",
+                "--lfm3_checkpoint_attention=true",
+                "--optim=offloaded_adamw",
+                "--optim_args=offload_gib=2",
+            ):
                 assert (flag in launch["command"]) == (side == "head")
         assert [r["stage"] for r in report["launches"] if r["side"] == side] == [
             "warmup",

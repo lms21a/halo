@@ -177,6 +177,9 @@ def main():
     parser.add_argument(
         "--offload-moments", action="store_true", help="Store the candidate AdamW moments in host memory."
     )
+    parser.add_argument(
+        "--offload-gib", type=int, help="Maximum GiB of candidate AdamW moment pairs to place on the host."
+    )
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -186,6 +189,10 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
+    if args.offload_gib is not None:
+        if args.offload_gib < 0:
+            parser.error("--offload-gib must be nonnegative")
+        args.offload_moments = True
     if args.retain_mlp_layers is not None and (
         args.retain_mlp_layers < 0 or args.precision not in ("compact-fp8", "compact-block")
     ):
@@ -237,6 +244,7 @@ def main():
         "dataset": data,
         "config_sha256": hashes["base"],
         "head_config_sha256": hashes["head"],
+        "head_offload_gib": args.offload_gib,
         "head_offload_moments": args.offload_moments,
         "head_gated_conv": args.gated_conv,
         "head_checkpoint_attention": args.checkpoint_attention,
@@ -269,6 +277,8 @@ def main():
                 command.append(f"--lfm3_retain_mlp_layers={args.retain_mlp_layers}")
         if side == "head" and args.offload_moments:
             command.append("--optim=offloaded_adamw")
+            if args.offload_gib is not None:
+                command.append(f"--optim_args=offload_gib={args.offload_gib}")
         if side == "head" and args.gated_conv:
             command.append("--lfm3_gated_conv=true")
         if side == "head" and args.checkpoint_attention:

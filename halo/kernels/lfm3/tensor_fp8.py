@@ -39,7 +39,11 @@ def expand_bf16(q, scale):
 
 
 @triton.jit
-def _absolute_maximum(X, PARTIAL, N, BLOCK: tl.constexpr):
+def _absolute_maximum(X, PARTIAL, N, BLOCK: tl.constexpr, SECOND=None):
+    if SECOND is not None:  # noqa: SIM102 - specialize away the optional pointer before runtime branching.
+        if tl.program_id(1) == 1:
+            X = SECOND
+            PARTIAL += tl.num_programs(0)
     i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
     x = tl.load(X + i, i < N, other=0.0).to(tl.float32)
     maximum = tl.max(tl.abs(x), 0)
@@ -83,7 +87,12 @@ def _convert(
     STORE_COLUMN: tl.constexpr,
     BT: tl.constexpr,
     BC: tl.constexpr,
+    SECOND=None,
 ):
+    if SECOND is not None:  # noqa: SIM102 - specialize away the optional pointer before runtime branching.
+        if tl.program_id(2) == 1:
+            X = SECOND
+            COLUMN += T
     t = tl.program_id(0) * BT + tl.arange(0, BT)
     c = tl.program_id(1) * BC + tl.arange(0, BC)
     valid = (t[:, None] < T) & (c[None, :] < WIDTH)
@@ -134,3 +143,19 @@ def backward_weight(weight):
     """Transpose the current BF16 weight into the dX GEMM layout."""
     _, (columns, scale) = quantize(weight, row=False, column=True)
     return columns[:, : weight.size(0)], scale
+
+
+def backward_weight_pair(gate, up):
+    """Pack aligned gate and up matrices side by side in the dX operand, sharing the scale of their concatenation."""
+    rows, width = gate.shape
+    if gate.shape != up.shape or rows % 32 or not gate.is_contiguous() or not up.is_contiguous():
+        raise ValueError("Paired LFM3 weights require identical contiguous shapes with rows divisible by 32")
+    blocks = triton.cdiv(gate.numel(), 4096)
+    maxima = gate.new_empty(2 * blocks, dtype=torch.float32)
+    _absolute_maximum[(blocks, 2)](gate, maxima, gate.numel(), 4096, up, num_warps=8)
+    scale = scale_from_maxima(maxima)
+    columns = gate.new_empty((width, 2 * rows), dtype=torch.float8_e4m3fn)
+    _convert[(rows // 32, triton.cdiv(width, 128), 2)](
+        gate, scale, columns, scale, rows, width, 2 * rows, False, True, 32, 128, up, num_warps=4
+    )
+    return columns, scale

@@ -35,6 +35,8 @@ The development comparison selects `compact-fp8` for the candidate. Use `--preci
 | `int8-gates` | BF16 | BF16 | INT8, one scale per 128 values |
 | `compact-fp8` | BF16 | Tensor-scaled E4M3 with a shared gate/up gradient GEMM | INT8, one scale per 128 values |
 
+In both compact modes, the MLP backward pass reads the gate and up weights separately, computes one E4M3 scale for the pair and writes both directly into the transposed input-gradient operand. This removes the intermediate BF16 concatenation.
+
 The `compact-block` mode also applies tensor-scaled E4M3 backward products to the attention and short-convolution linear projections. Attention, rotary, normalization and convolution still use their configured implementations.
 
 For example, add `--precision compact-fp8 --steps 20` to the comparison command above. The SFT argument is `--lfm3_precision=compact-fp8`. Each mode warms its forward and backward kernels at load for a fixed token count per batch. Use full-parameter BF16 training on one SM89 or newer NVIDIA GPU with full packed batches and gradient checkpointing disabled. [MLP implementation](../../halo/kernels/lfm3/mlp_precision.py)
@@ -53,10 +55,12 @@ This command measures the combined path at 4K with all MLP gate pairs retained.
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
 ```
 
-Pass `--offload-moments` to keep the candidate’s AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
+Pass `--offload-moments` to keep the candidate's AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
 
 The following command tests an 8K pack with FlashAttention 2, fused loss, recomputation in attention and every MLP, and host optimizer moments.
 
 ```bash
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-8k-offload --seq 8192 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss --retain-mlp-layers 0 --checkpoint-attention --offload-moments
 ```
+
+Use `--offload-gib 4` in place of `--offload-moments` to cap host moment pairs at 4 GiB. Retaining more MLP gates increases GPU memory use at a given host budget.

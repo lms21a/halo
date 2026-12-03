@@ -7,7 +7,7 @@ from torch.autograd.function import once_differentiable
 from torch.nn.functional import linear
 from triton.language.extra.cuda.libdevice import rint
 
-from halo.kernels.lfm3.tensor_fp8 import backward_weight, quantize, scale_from_maxima, scaled_mm
+from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair, quantize, scale_from_maxima, scaled_mm
 
 
 @triton.jit
@@ -192,7 +192,7 @@ class _SwiGLU(torch.autograd.Function):
         del dp
         down_grad = scaled_mm(dy_t, product_t)
         del dy_t, product_t
-        dx = _input_derivative(dg, backward_weight(torch.cat((gate, up))))
+        dx = _input_derivative(dg, backward_weight_pair(gate, up))
         del dg
         gate_grad, up_grad = scaled_mm(dg_t, (input_t, input_scale)).chunk(2)
         return dx.reshape_as(upstream), gate_grad, up_grad, down_grad, None

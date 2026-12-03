@@ -22,7 +22,26 @@ def _require_fused_group(group):
         or group.get("decoupled_weight_decay") is False
         or any(group.get(key) for key in ("amsgrad", "maximize", "differentiable", "capturable", "foreach"))
     ):
-        raise ValueError("OffloadedAdamW requires fused AdamW with standard moments and host step counts")
+        raise ValueError("OffloadedAdamW requires fused AdamW with standard moments")
+
+
+def _update(params, grads, averages, squares, steps, group):
+    adamw(
+        params,
+        grads,
+        averages,
+        squares,
+        [],
+        steps,
+        fused=True,
+        amsgrad=False,
+        maximize=False,
+        lr=group["lr"],
+        beta1=group["betas"][0],
+        beta2=group["betas"][1],
+        eps=group["eps"],
+        weight_decay=group["weight_decay"],
+    )
 
 
 class _MomentSlot:
@@ -38,22 +57,7 @@ class _MomentSlot:
             sq.copy_(second_moment, non_blocking=True)
             # torch increments this scalar. Each tile belongs to the same parameter step.
             self.step_count.fill_(previous_step)
-            adamw(
-                [param],
-                [grad],
-                [avg],
-                [sq],
-                [],
-                [self.step_count],
-                fused=True,
-                amsgrad=False,
-                maximize=False,
-                lr=group["lr"],
-                beta1=group["betas"][0],
-                beta2=group["betas"][1],
-                eps=group["eps"],
-                weight_decay=group["weight_decay"],
-            )
+            _update([param], [grad], [avg], [sq], [self.step_count], group)
             first_moment.copy_(avg, non_blocking=True)
             second_moment.copy_(sq, non_blocking=True)
 
@@ -62,7 +66,15 @@ class OffloadedAdamW(torch.optim.AdamW):
     """Fused AdamW for contiguous, unsharded bf16 and fp32 parameters on one device."""
 
     def __init__(
-        self, params, *, lr=1e-3, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.01, chunk_bytes: int = _CHUNK_BYTES
+        self,
+        params,
+        *,
+        lr=1e-3,
+        betas=(0.9, 0.999),
+        eps=1e-8,
+        weight_decay=0.01,
+        chunk_bytes: int = _CHUNK_BYTES,
+        offload_bytes: int | None = None,
     ):
         super().__init__(params, lr=lr, betas=betas, eps=eps, weight_decay=weight_decay, fused=True)
         if not isinstance(chunk_bytes, int) or chunk_bytes < 4 or chunk_bytes % 4:
@@ -79,12 +91,32 @@ class OffloadedAdamW(torch.optim.AdamW):
             raise ValueError("OffloadedAdamW requires non-overlapping parameters for concurrent CUDA updates")
         for group in self.param_groups:
             _require_fused_group(group)
+        if offload_bytes is not None and (type(offload_bytes) is not int or offload_bytes < 0):
+            raise ValueError("offload_bytes must be a nonnegative integer")
+        # Stable placement across skipped gradients and checkpoint restores. Never split a saved moment.
+        self._host_params = None
+        if offload_bytes is not None:
+            remaining = offload_bytes
+            self._host_params = set()
+            for param in sorted(parameters, key=lambda p: p.nbytes, reverse=True):
+                pair_bytes = 2 * param.nbytes
+                if pair_bytes <= remaining:
+                    self._host_params.add(param)
+                    remaining -= pair_bytes
         self._device = parameters[0].device
         largest_bytes = max(p.nbytes for p in parameters)
         self._chunk_bytes = min(chunk_bytes, max(4, (largest_bytes + 3) // 4 * 4))
         self._slots: list[_MomentSlot] = []
         # The trainer's scaler checks and unscales gradients before calling this step.
         self._step_supports_amp_scaling = False
+
+    def _on_host(self, param):
+        return self._host_params is None or param in self._host_params
+
+    def _new_moment(self, param):
+        if self._on_host(param):
+            return torch.empty(param.shape, dtype=param.dtype, device="cpu", pin_memory=param.is_cuda)
+        return torch.empty_like(param)
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -100,19 +132,18 @@ class OffloadedAdamW(torch.optim.AdamW):
         for param, _ in active:
             if not self.state.get(param):
                 # Reserve every active moment before the first update can change any weight.
-                moments = {
-                    key: torch.zeros(param.shape, dtype=param.dtype, device="cpu", pin_memory=param.is_cuda)
-                    for key in _MOMENTS
-                }
-                self.state[param] = {"step": torch.zeros((), dtype=torch.float32, device="cpu"), **moments}
-        if not self._slots:
+                moments = {key: self._new_moment(param).zero_() for key in _MOMENTS}
+                step = torch.zeros((), dtype=torch.float32, device=moments["exp_avg"].device)
+                self.state[param] = {"step": step, **moments}
+        host = [(param, group) for param, group in active if self._on_host(param)]
+        if host and not self._slots:
             self._slots = [_MomentSlot(self._device, self._chunk_bytes) for _ in range(2)]
         for slot in self._slots:
             if slot.stream is not None:
                 slot.stream.wait_stream(torch.cuda.current_stream(self._device))
         tile_index = 0
         try:
-            for param, group in active:
+            for param, group in host:
                 state = self.state[param]
                 previous_step = state["step"].item()
                 flat = param.view(-1)
@@ -126,6 +157,18 @@ class OffloadedAdamW(torch.optim.AdamW):
                     )
                     tile_index += 1
                 state["step"].add_(1)
+            for group in self.param_groups:
+                params = [p for p in group["params"] if p.grad is not None and not self._on_host(p)]
+                if params:
+                    states = [self.state[p] for p in params]
+                    _update(
+                        params,
+                        [p.grad for p in params],
+                        [s["exp_avg"] for s in states],
+                        [s["exp_avg_sq"] for s in states],
+                        [s["step"] for s in states],
+                        group,
+                    )
         finally:
             # The trainer can save both model and host state as soon as step() returns.
             for slot in self._slots:
@@ -134,11 +177,11 @@ class OffloadedAdamW(torch.optim.AdamW):
         return loss
 
     def load_state_dict(self, state_dict):
-        """Restore stock fused AdamW groups and moments straight into their final host buffers."""
+        """Restore stock fused AdamW groups and moments to the placement selected for this run."""
         restored = {}
 
-        def keep_moments_on_host(optimizer, incoming):
-            restored.update(self._restore_host_state(incoming))
+        def restore_moments(optimizer, incoming):
+            restored.update(self._restore_moment_state(incoming))
             return {**incoming, "state": {}}
 
         def attach_moments(optimizer):
@@ -146,12 +189,12 @@ class OffloadedAdamW(torch.optim.AdamW):
 
         # Other hooks see the complete checkpoint and the fully restored optimizer.
         with (
-            self.register_load_state_dict_pre_hook(keep_moments_on_host),
+            self.register_load_state_dict_pre_hook(restore_moments),
             self.register_load_state_dict_post_hook(attach_moments, prepend=True),
         ):
             super().load_state_dict(state_dict)
 
-    def _restore_host_state(self, state_dict):
+    def _restore_moment_state(self, state_dict):
         restored = {}
         saved_ids = set()
         for group, saved in zip(self.param_groups, state_dict["param_groups"], strict=True):
@@ -177,8 +220,9 @@ class OffloadedAdamW(torch.optim.AdamW):
                     moment = state[name]
                     if not torch.is_tensor(moment) or moment.shape != param.shape or moment.dtype != param.dtype:
                         raise ValueError(f"OffloadedAdamW checkpoint {name} shape or dtype differs from its parameter")
-                    entry[name] = torch.empty(param.shape, dtype=param.dtype, device="cpu", pin_memory=param.is_cuda)
+                    entry[name] = self._new_moment(param)
                     entry[name].copy_(moment)
+                entry["step"] = entry["step"].to(entry["exp_avg"].device)
                 restored[param] = entry
         if set(state_dict["state"]) - saved_ids:
             raise ValueError("OffloadedAdamW checkpoint holds state outside its parameter groups")
@@ -187,8 +231,16 @@ class OffloadedAdamW(torch.optim.AdamW):
 
 def offloaded_adamw_optimizer_from_args(model: torch.nn.Module, args: Any, decay_parameters: Sequence[str]):
     groups = decay_groups(model.named_parameters(), decay_parameters, args.weight_decay, keep_empty=True)
+    options = getattr(args, "optim_args", None)
+    budget = None
+    if options:
+        name, _, value = options.partition("=")
+        if name.strip() != "offload_gib" or not value.strip().isascii() or not value.strip().isdecimal():
+            raise ValueError("offloaded_adamw expects optim_args=offload_gib=N with a nonnegative integer N")
+        budget = int(value) * 2**30
     return OffloadedAdamW(
         groups,
+        offload_bytes=budget,
         lr=args.learning_rate,
         betas=(args.adam_beta1, args.adam_beta2),
         eps=args.adam_epsilon,

@@ -2,12 +2,15 @@
 """Exercise the LFM3 precision modes against BF16 through two updates at a partially filled Triton tile."""
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import torch
 from torch import nn
 from torch.nn import functional as F
 
+from halo.kernels.lfm3 import compact_mlp
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
+from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
 from tests.common.harness import gpu_test_main
 from tests.common.numerics import max_abs_rel_err
 
@@ -99,12 +102,41 @@ def check_recomputed_gates():
         assert all(torch.equal(a, b) for a, b in zip(actual, expected, strict=True))
 
 
+def check_direct_weight_pack():
+    torch.manual_seed(24)
+    gate = torch.randn((256, 144), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    up = (torch.randn_like(gate) * 8).requires_grad_()
+
+    def concat_pack(g, u):
+        return backward_weight(torch.cat((g, u)))
+
+    for g, u in ((gate, up), (up, gate), (gate * 0, up * 0)):
+        packed, scale = backward_weight_pair(g, u)
+        expected, ref_scale = concat_pack(g, u)
+        assert torch.equal(packed.view(torch.uint8), expected.view(torch.uint8)) and torch.equal(scale, ref_scale)
+    for v in (float("nan"), float("inf")):
+        assert backward_weight_pair(gate, torch.full_like(up, v))[1].isnan().all()
+    x = torch.randn((1, 64, 144), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    down = torch.randn((144, 256), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    dy = torch.randn_like(x)
+    for retain in (True, False):
+
+        def evaluate():
+            out = compact_mlp.compact_swiglu(x, gate, up, down, retain=retain)
+            return (out, *torch.autograd.grad(out, (x, gate, up, down), dy))
+
+        with patch.object(compact_mlp, "backward_weight_pair", concat_pack):
+            expected = evaluate()
+        assert all(torch.equal(a, b) for a, b in zip(evaluate(), expected, strict=True))
+
+
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
     for mode in MODES:
         check_mode(mode)
     check_recomputed_gates()
-    return {"checks": {**dict.fromkeys(MODES, True), "recomputed_gates": True}}
+    check_direct_weight_pack()
+    return {"checks": {**dict.fromkeys(MODES, True), "recomputed_gates": True, "direct_weight_pack": True}}
 
 
 if __name__ == "__main__":

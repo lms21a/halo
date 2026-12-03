@@ -240,6 +240,7 @@ advanced parallelism. What each family is for:
 | Gemma 4 MoE | Yes | Yes | No | No | No | no router balancing; LoRA adapts the language model only |
 | Bailing MoE / Ling | Yes | Yes | Yes | No | No | EP covers Ling 2.0, Ling 3.0 and Ring; CP on Ling 2.0 only, and EP+CP on a tiny-model LoRA test only |
 | LFM-2 MoE | Yes | Yes | No | Yes | No | |
+| LFM3 (dense) | — | — | No | No | No | [Single-GPU text SFT](../agent-docs/models/lfm3.md) |
 | Mistral4 MoE | Yes | Yes | Yes | Yes | No | EP+CP on a tiny-model LoRA test only |
 | Ministral 3 (dense) | — | — | No | Yes | No | composite VLM loaded whole under FSDP2; the SFT and preference recipes ran 20 steps each on 8× H200, the SFT ones also on 8× B300; TP not run on a release ([details](../agent-docs/models/ministral3.md) ↗) |
 | Muse Glimmer (dense) | — | — | Yes | Yes | Yes | composite VLM loaded whole under FSDP2; TP and CP stop at 2, the release's KV heads; each SFT recipe, tp2 and cp2 included, ran once for 20 steps on B300; PP takes the text tower and ran once for 10 steps as a two-node simulation on one host; in bf16 a single row's gradient is unstable on every attention backend ([details](../agent-docs/models/muse-glimmer.md) ↗) |

@@ -319,6 +319,13 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         causal_lm=("Lfm2MoeForCausalLM",),
         rope=True,
     ),
+    LigerFamilySpec(
+        model_types=("lfm3",),
+        modeling_module="transformers.models.lfm3.modeling_lfm3",
+        rms_norm=("Lfm3RMSNorm",),
+        rms_norm_kernel="native",
+        remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM"),
+    ),
     # Cohere 2, dense and MoE. `Cohere2LayerNorm` (mean-subtracting, no bias parameter) fits neither LigerRMSNorm nor,
     # without a materialized bias, LigerLayerNorm; the MoE family builds it when `rms_norm_eps` is null and a
     # llama-style `Cohere2MoeRMSNorm` when set. The rotary is GPT-J-interleaved with `repeat_interleave`d cos/sin, on

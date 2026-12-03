@@ -2571,6 +2571,9 @@ MANIFEST: dict[str, TestSpec] = {
         ),
         timeout=900,
     ),
+    "trainers/sft/test_lfm3_sft.py": TestSpec(
+        nproc=1, markers=("gpu", "full", "1gpu"), launcher="python", timeout=600
+    ),
     "trainers/sft/test_sft_checkpoint_resume.py": TestSpec(
         nproc=2,
         markers=("gpu", "core", "2gpu", "cp", "tp", "ep", "moe", "qwen3", "gptoss"),

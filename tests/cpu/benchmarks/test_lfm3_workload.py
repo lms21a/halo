@@ -1,0 +1,100 @@
+"""The custom LFM3 point requires one fully packed batch and one logged loss per optimizer step."""
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from datasets import Dataset
+
+from scripts.before_training.prepare_dataset import parse_args
+from scripts.benchmarks.lfm3 import compare
+from scripts.benchmarks.lfm3.workload import recording_problems, verify_reference_kit
+from scripts.benchmarks.reference.provenance import KIT_PATH, REQUIRED_KIT_FILES
+from scripts.benchmarks.reference.rows import Point
+
+
+def test_kit_verification_checks_both_trees_and_accepts_absent_optional_package_files(tmp_path):
+    head, base = tmp_path / "head", tmp_path / "base"
+    for root in (base, head):
+        for name in REQUIRED_KIT_FILES:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("same")
+    verify_reference_kit(head, base)
+
+    for root in (head, base):
+        extra = root / KIT_PATH / "extra.py"
+        extra.touch()
+        with pytest.raises(ValueError, match="extra.py"):
+            verify_reference_kit(head, base)
+        extra.unlink()
+
+    required = REQUIRED_KIT_FILES[0]
+    (head / required).write_text("changed")
+    with pytest.raises(ValueError, match="differs"):
+        verify_reference_kit(head, base)
+    for root in (base, head):
+        (root / required).unlink()
+    with pytest.raises(ValueError, match="missing required"):
+        verify_reference_kit(head, base)
+
+
+def test_rejects_dropped_tokens_ranks_steps_digests_and_losses():
+    full = {
+        "world_size": 1,
+        "data_parallel_size": 1,
+        "num_steps": 2,
+        "parameter_steps": {"0": [1, 1]},
+        "stepped_parameters": {"0": [3, 3]},
+        "config_sha256": "shared",
+        "tokens_per_step_list": [16, 16],
+        "batch_digests": {"0": ["a", "b"]},
+        "layout_digests": {"0": ["c", "d"]},
+        "losses": [0.5, 0.4],
+    }
+    assert recording_problems(full, 2, 16, "shared") == []
+    for field, bad in {
+        "world_size": 2,
+        "data_parallel_size": 2,
+        "num_steps": 1,
+        "parameter_steps": {"0": [0, 1]},
+        "stepped_parameters": {"0": [3, 0]},
+        "config_sha256": "different",
+        "tokens_per_step_list": [16, 15],
+        "batch_digests": {"1": ["a", "b"]},
+        "layout_digests": {"0": ["c"]},
+        "losses": [0.5],
+    }.items():
+        assert recording_problems(full | {field: bad}, 2, 16, "shared") == [field]
+
+    assert recording_problems(full | {"losses": [float("nan"), 0.5]}, 2, 16, "shared") == ["losses"]
+
+
+def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "modeling_lfm3.py").write_text("# fixture")
+    monkeypatch.setattr(compare, "snapshot_download", lambda *args, **kwargs: str(model))
+    monkeypatch.setattr(compare, "fetch_sample", lambda *args, **kwargs: {"rows": 2})
+
+    def prepare(command, tree, env, log, timeout):
+        monkeypatch.setattr(sys, "argv", command[1:])
+        args, config = parse_args()
+        assert config.trust_remote_code and config.pack_sequences
+        assert config.max_length == 16 and config.packing_strategy == "wrapped"
+        assert config.mode == "text" and not config.train_on_completions_only
+        Dataset.from_dict({"seq_lengths": [[4, 12], [15, 1]]}).save_to_disk(str(Path(args.output) / "train"))
+        return compare.FITS
+
+    monkeypatch.setattr(compare, "run_launch", prepare)
+    path, _, data = compare._prepare(tmp_path, tmp_path, Point(16, 1), 2, 2, {})
+    recipe = yaml.safe_load(path.read_text())
+    assert recipe["model_name_or_path"] == str(model)
+    assert recipe["use_liger_kernel"] and recipe["liger_kernel_config"] == {"cross_entropy": False}
+    assert recipe["attn_implementation"] == "sdpa"
+    assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

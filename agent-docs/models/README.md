@@ -26,6 +26,7 @@ The registries behind the matrix: the family specs (`MOE_FAMILY_SPECS`, `halo/mo
 | [Gemma 4 MoE](gemma4.md) | `gemma4` | Yes | Yes | No | No | No | `examples/sft/gemma4/*` |
 | [Bailing MoE / Ling](bailing.md) | `bailing_moe` | Yes | Yes | Yes ⁷ | No | No | `examples/sft/bailing/*` |
 | [LFM-2 MoE](lfm2.md) | `lfm2_moe` | Yes | Yes | No | Yes | No | `examples/sft/lfm2/*` |
+| [LFM3 (dense)](lfm3.md) | `lfm3` | — | — | No | No | No | `examples/sft/lfm3/*` |
 | [Mistral4 MoE](mistral4.md) | `mistral4` | Yes | Yes | Yes ⁸ | Yes | No | `examples/sft/mistral4/*` |
 | [Ministral 3 (dense)](ministral3.md) | `ministral3` | — | — | No | Yes ¹⁹ | No | `examples/*/ministral3/*`, `examples/grpo/offline/ministral3/*` |
 | [Muse Glimmer (dense)](muse-glimmer.md) | `muse_glimmer` | — | — | Yes ²⁰ | Yes ²⁰ | Yes ²⁰ | `examples/*/muse_glimmer/*`, `examples/grpo/*/muse_glimmer/*` |

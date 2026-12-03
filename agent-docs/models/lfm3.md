@@ -54,12 +54,24 @@ To reduce saved attention activations, pass `--checkpoint-attention` or set `lfm
 This command measures the combined path at 4K with all MLP gate pairs retained.
 
 ```bash
-python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
+python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 \
+  --attention flash_attention_2 --gated-conv --fused-gate-up --fused-loss --loss-chunk-multiplier 16
 ```
 
 Add `--loss-chunk-multiplier 8` to a comparison using `--fused-loss`, or set `lfm3_loss_chunk_multiplier: 8` in an SFT recipe that enables fused linear cross-entropy. This scales Liger's temporary logits budget. At 4,096 packed tokens and batch size one on the pinned model, multipliers 1, 4, 8, 16 and 32 process 128, 256, 512, 1,024 and 2,048 tokens per vocabulary projection. Larger chunks use more GPU memory and accumulate the head weight gradient fewer times per step. Omitting the setting uses Liger's default.
 
 To trade convolution recomputation for GPU memory, combine `--gated-conv` and `--checkpoint-conv-layers N`. In the SFT recipe set `lfm3_gated_conv: true` and `lfm3_checkpoint_conv_layers: N`. Halo distributes the selected layers across the 13 short convolutions. During backward it rebuilds their projections and gated filter from the sublayer input. Zero is the default. For a memory-limited run, compare the [expandable allocator](../optimization/throughput-benchmarks.md#allocator-expandable-segments) at the same shape.
+
+At 8,192 packed tokens and batch size one, checkpointing all 13 convolutions frees memory for saved MLP gates. The local RTX 4090 port retained four of the 24 gate pairs with AdamW on the GPU. The following command tests that allocation in the Halo comparison.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m scripts.benchmarks.lfm3.compare \
+  --out /scratch/lfm3-8k-resident --seq 8192 --batch 1 --attention flash_attention_2 \
+  --fused-gate-up --gated-conv --checkpoint-conv-layers 13 --checkpoint-attention \
+  --retain-mlp-layers 4 --fused-loss --loss-chunk-multiplier 8
+```
+
+To test lower-precision AdamW moments on the GPU, add `--adamw-8bit` to the comparison. The candidate uses non-paged bitsandbytes AdamW. Transformers keeps embedding moments in FP32, and bitsandbytes keeps small parameter states in FP32. In a training recipe set `optim: adamw_bnb_8bit` and `bf16_optimizer: false`. The comparison baseline uses fused PyTorch AdamW. In the 8K command above, the local RTX 4090 port fit 22 retained gate pairs with `--adamw-8bit --retain-mlp-layers 22`. Retaining 23 pairs exhausted GPU memory.
 
 Pass `--offload-moments` to keep the candidate's AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
 

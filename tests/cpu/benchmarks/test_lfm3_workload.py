@@ -114,7 +114,22 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
     candidate = yaml.safe_load(compare._head_recipe(path, True).read_text())
     assert candidate["liger_kernel_config"].pop("fused_linear_cross_entropy") is True
     assert candidate == yaml.safe_load(path.read_text()) == recipe
+    for fused_loss in (False, True):
+        candidate = yaml.safe_load(compare._head_recipe(path, fused_loss, adamw_8bit=True).read_text())
+        if fused_loss:
+            assert candidate["liger_kernel_config"].pop("fused_linear_cross_entropy") is True
+        assert candidate == dict(recipe, optim="adamw_bnb_8bit")
+        assert yaml.safe_load(path.read_text())["optim"] == "adamw_torch_fused"
     assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
+
+
+@pytest.mark.parametrize("offload", [["--offload-moments"], ["--offload-gib", "0"]])
+def test_8bit_adamw_rejects_host_moments(monkeypatch, tmp_path, capsys, offload):
+    monkeypatch.setattr(sys, "argv", ["compare", "--out", str(tmp_path / "out"), "--adamw-8bit", *offload])
+    with pytest.raises(SystemExit) as error:
+        compare.main()
+    assert error.value.code == 2
+    assert "--adamw-8bit cannot be combined" in capsys.readouterr().err
 
 
 def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_path):

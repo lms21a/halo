@@ -137,11 +137,14 @@ def _prepare(base, out, point, steps, documents, environment, attention=None, *,
     )
 
 
-def _head_recipe(config, fused_loss):
-    if not fused_loss:
+def _head_recipe(config, fused_loss, *, adamw_8bit=False):
+    if not (fused_loss or adamw_8bit):
         return config
     recipe = yaml.safe_load(config.read_text())
-    recipe["liger_kernel_config"]["fused_linear_cross_entropy"] = True
+    if fused_loss:
+        recipe["liger_kernel_config"]["fused_linear_cross_entropy"] = True
+    if adamw_8bit:
+        recipe["optim"] = "adamw_bnb_8bit"
     candidate = config.with_name("sft-head.yaml")
     candidate.write_text(yaml.safe_dump(recipe, sort_keys=False))
     return candidate
@@ -178,6 +181,9 @@ def main():
         "--offload-moments", action="store_true", help="Store the candidate AdamW moments in host memory."
     )
     parser.add_argument(
+        "--adamw-8bit", action="store_true", help="Use non-paged bitsandbytes AdamW on the GPU for the candidate."
+    )
+    parser.add_argument(
         "--offload-gib", type=int, help="Maximum GiB of candidate AdamW moment pairs to place on the host."
     )
     parser.add_argument(
@@ -206,6 +212,8 @@ def main():
         if args.offload_gib < 0:
             parser.error("--offload-gib must be nonnegative")
         args.offload_moments = True
+    if args.adamw_8bit and args.offload_moments:
+        parser.error("--adamw-8bit cannot be combined with --offload-moments or --offload-gib")
     if args.retain_mlp_layers is not None and (
         args.retain_mlp_layers < 0 or args.precision not in ("compact-fp8", "compact-block")
     ):
@@ -247,7 +255,7 @@ def main():
     config, model, data = _prepare(
         base, out, point, args.steps, args.documents, env, args.attention, deterministic=limit is not None
     )
-    configs = {"base": config, "head": _head_recipe(config, args.fused_loss)}
+    configs = {"base": config, "head": _head_recipe(config, args.fused_loss, adamw_8bit=args.adamw_8bit)}
     hashes = {side: file_sha256(path) for side, path in configs.items()}
     report = {
         "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
@@ -257,6 +265,7 @@ def main():
         "dataset": data,
         "config_sha256": hashes["base"],
         "head_config_sha256": hashes["head"],
+        "head_adamw_8bit": args.adamw_8bit,
         "head_offload_gib": args.offload_gib,
         "head_offload_moments": args.offload_moments,
         "head_checkpoint_conv_layers": args.checkpoint_conv_layers,

@@ -1,0 +1,851 @@
+{
+  "suite": "heldout-v1",
+  "frozen_commit": "610e6065788c6c50d4cd394d893d632b80a399ae",
+  "prompts_sha256": "00aeda76057fd60f54aed07ab0cd68f59fc1bec0ea0695d3a2ba0ea0e6aaf6a3",
+  "answers_sha256": "baaf2989fccac7a1f1cebf0a11bb6e2017c9569ffae360611bc1ab72e76bf10d",
+  "model": "meta/muse-glimmer-30b",
+  "temperature": 1.0,
+  "max_tokens": 16384,
+  "case_seed": 42,
+  "usage": {
+    "responses": 320,
+    "cost_usd": "3.1853884550",
+    "prompt_tokens": 568847,
+    "completion_tokens": 2523360,
+    "finish_reasons": {
+      "stop": 272,
+      "length": 48
+    }
+  },
+  "usage_by_variant": {
+    "gcc-O0": {
+      "responses": 80,
+      "cost_usd": "0.5459807100",
+      "prompt_tokens": 134362,
+      "completion_tokens": 424806,
+      "finish_reasons": {
+        "stop": 77,
+        "length": 3
+      }
+    },
+    "gcc-O2": {
+      "responses": 80,
+      "cost_usd": "0.8240012375",
+      "prompt_tokens": 88009,
+      "completion_tokens": 676773,
+      "finish_reasons": {
+        "stop": 65,
+        "length": 15
+      }
+    },
+    "gcc-O3": {
+      "responses": 80,
+      "cost_usd": "0.8696756625",
+      "prompt_tokens": 196499,
+      "completion_tokens": 674998,
+      "finish_reasons": {
+        "stop": 66,
+        "length": 14
+      }
+    },
+    "clang-O2": {
+      "responses": 80,
+      "cost_usd": "0.9457308450",
+      "prompt_tokens": 149977,
+      "completion_tokens": 746783,
+      "finish_reasons": {
+        "stop": 64,
+        "length": 16
+      }
+    }
+  },
+  "transport_retries": 0,
+  "scoring": {
+    "first-c-block": {
+      "by_level": {
+        "gcc-O0": {
+          "passed": 54,
+          "total": 80
+        },
+        "gcc-O2": {
+          "passed": 32,
+          "total": 80
+        },
+        "gcc-O3": {
+          "passed": 30,
+          "total": 80
+        },
+        "clang-O2": {
+          "passed": 24,
+          "total": 80
+        }
+      },
+      "both_levels": {
+        "passed": 26,
+        "total": 80
+      },
+      "gcc_optimized_pair": {
+        "passed": 21,
+        "total": 80
+      },
+      "all_variants": {
+        "passed": 12,
+        "total": 80
+      },
+      "by_curriculum": {
+        "stage": {
+          "1": {
+            "questions": 3,
+            "answered_variants": 12,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 3,
+              "gcc-O3": 3,
+              "clang-O2": 3
+            }
+          },
+          "2": {
+            "questions": 7,
+            "answered_variants": 28,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 5,
+              "gcc-O3": 6,
+              "clang-O2": 5
+            }
+          },
+          "3": {
+            "questions": 14,
+            "answered_variants": 56,
+            "both_passed": 9,
+            "passed_by_level": {
+              "gcc-O0": 13,
+              "gcc-O2": 10,
+              "gcc-O3": 10,
+              "clang-O2": 7
+            }
+          },
+          "4": {
+            "questions": 27,
+            "answered_variants": 108,
+            "both_passed": 7,
+            "passed_by_level": {
+              "gcc-O0": 21,
+              "gcc-O2": 10,
+              "gcc-O3": 8,
+              "clang-O2": 6
+            }
+          },
+          "5": {
+            "questions": 29,
+            "answered_variants": 116,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 12,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 3
+            }
+          }
+        },
+        "topic": {
+          "grids": {
+            "questions": 13,
+            "answered_variants": 52,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 6,
+              "gcc-O3": 6,
+              "clang-O2": 1
+            }
+          },
+          "numeric": {
+            "questions": 3,
+            "answered_variants": 12,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 0,
+              "gcc-O3": 1,
+              "clang-O2": 0
+            }
+          },
+          "optimization": {
+            "questions": 12,
+            "answered_variants": 48,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 3,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "ordering": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 8,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 3
+            }
+          },
+          "records": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 5,
+              "gcc-O3": 4,
+              "clang-O2": 4
+            }
+          },
+          "representation": {
+            "questions": 1,
+            "answered_variants": 4,
+            "both_passed": 1,
+            "passed_by_level": {
+              "gcc-O0": 1,
+              "gcc-O2": 1,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "sequences": {
+            "questions": 7,
+            "answered_variants": 28,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 7,
+              "gcc-O2": 3,
+              "gcc-O3": 2,
+              "clang-O2": 3
+            }
+          },
+          "signal": {
+            "questions": 8,
+            "answered_variants": 32,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 0
+            }
+          },
+          "state-machines": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 8,
+              "gcc-O2": 3,
+              "gcc-O3": 4,
+              "clang-O2": 6
+            }
+          },
+          "text": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 3,
+              "gcc-O3": 5,
+              "clang-O2": 5
+            }
+          }
+        },
+        "skill": {
+          "bit-fields": {
+            "questions": 14,
+            "answered_variants": 56,
+            "both_passed": 9,
+            "passed_by_level": {
+              "gcc-O0": 13,
+              "gcc-O2": 9,
+              "gcc-O3": 9,
+              "clang-O2": 7
+            }
+          },
+          "bounds": {
+            "questions": 12,
+            "answered_variants": 48,
+            "both_passed": 8,
+            "passed_by_level": {
+              "gcc-O0": 11,
+              "gcc-O2": 9,
+              "gcc-O3": 7,
+              "clang-O2": 7
+            }
+          },
+          "buffer-writes": {
+            "questions": 27,
+            "answered_variants": 108,
+            "both_passed": 6,
+            "passed_by_level": {
+              "gcc-O0": 16,
+              "gcc-O2": 9,
+              "gcc-O3": 6,
+              "clang-O2": 4
+            }
+          },
+          "early-exit": {
+            "questions": 4,
+            "answered_variants": 16,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 4,
+              "gcc-O2": 4,
+              "gcc-O3": 4,
+              "clang-O2": 3
+            }
+          },
+          "error-contract": {
+            "questions": 4,
+            "answered_variants": 16,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 3,
+              "gcc-O3": 3,
+              "clang-O2": 2
+            }
+          },
+          "indirect-indexing": {
+            "questions": 38,
+            "answered_variants": 152,
+            "both_passed": 8,
+            "passed_by_level": {
+              "gcc-O0": 24,
+              "gcc-O2": 10,
+              "gcc-O3": 11,
+              "clang-O2": 9
+            }
+          },
+          "loop-state": {
+            "questions": 13,
+            "answered_variants": 52,
+            "both_passed": 8,
+            "passed_by_level": {
+              "gcc-O0": 12,
+              "gcc-O2": 8,
+              "gcc-O3": 9,
+              "clang-O2": 6
+            }
+          },
+          "nested-loops": {
+            "questions": 47,
+            "answered_variants": 188,
+            "both_passed": 7,
+            "passed_by_level": {
+              "gcc-O0": 26,
+              "gcc-O2": 11,
+              "gcc-O3": 10,
+              "clang-O2": 8
+            }
+          },
+          "ordering": {
+            "questions": 18,
+            "answered_variants": 72,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 11,
+              "gcc-O2": 8,
+              "gcc-O3": 6,
+              "clang-O2": 4
+            }
+          },
+          "packed-output": {
+            "questions": 23,
+            "answered_variants": 92,
+            "both_passed": 8,
+            "passed_by_level": {
+              "gcc-O0": 16,
+              "gcc-O2": 9,
+              "gcc-O3": 9,
+              "clang-O2": 7
+            }
+          },
+          "recurrence": {
+            "questions": 26,
+            "answered_variants": 104,
+            "both_passed": 6,
+            "passed_by_level": {
+              "gcc-O0": 14,
+              "gcc-O2": 6,
+              "gcc-O3": 3,
+              "clang-O2": 4
+            }
+          },
+          "rounding": {
+            "questions": 6,
+            "answered_variants": 24,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 0
+            }
+          },
+          "saturation": {
+            "questions": 2,
+            "answered_variants": 8,
+            "both_passed": 1,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 1,
+              "gcc-O3": 1,
+              "clang-O2": 2
+            }
+          },
+          "signedness": {
+            "questions": 5,
+            "answered_variants": 20,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 3,
+              "gcc-O2": 3,
+              "gcc-O3": 3,
+              "clang-O2": 1
+            }
+          },
+          "state-machine": {
+            "questions": 11,
+            "answered_variants": 44,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 10,
+              "gcc-O2": 5,
+              "gcc-O3": 6,
+              "clang-O2": 8
+            }
+          },
+          "tie-breaking": {
+            "questions": 38,
+            "answered_variants": 152,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 21,
+              "gcc-O2": 7,
+              "gcc-O3": 8,
+              "clang-O2": 7
+            }
+          }
+        }
+      },
+      "outcomes": {
+        "passed": 140,
+        "wrong_output": 117,
+        "compile_error": 58,
+        "runtime_error": 4,
+        "timeout": 1
+      }
+    },
+    "complete-response": {
+      "by_level": {
+        "gcc-O0": {
+          "passed": 46,
+          "total": 80
+        },
+        "gcc-O2": {
+          "passed": 24,
+          "total": 80
+        },
+        "gcc-O3": {
+          "passed": 20,
+          "total": 80
+        },
+        "clang-O2": {
+          "passed": 13,
+          "total": 80
+        }
+      },
+      "both_levels": {
+        "passed": 16,
+        "total": 80
+      },
+      "gcc_optimized_pair": {
+        "passed": 10,
+        "total": 80
+      },
+      "all_variants": {
+        "passed": 3,
+        "total": 80
+      },
+      "by_curriculum": {
+        "stage": {
+          "1": {
+            "questions": 3,
+            "answered_variants": 12,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 0,
+              "gcc-O2": 1,
+              "gcc-O3": 0,
+              "clang-O2": 0
+            }
+          },
+          "2": {
+            "questions": 7,
+            "answered_variants": 28,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 4,
+              "gcc-O2": 2,
+              "gcc-O3": 3,
+              "clang-O2": 0
+            }
+          },
+          "3": {
+            "questions": 14,
+            "answered_variants": 56,
+            "both_passed": 6,
+            "passed_by_level": {
+              "gcc-O0": 12,
+              "gcc-O2": 7,
+              "gcc-O3": 6,
+              "clang-O2": 4
+            }
+          },
+          "4": {
+            "questions": 27,
+            "answered_variants": 108,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 18,
+              "gcc-O2": 10,
+              "gcc-O3": 8,
+              "clang-O2": 6
+            }
+          },
+          "5": {
+            "questions": 29,
+            "answered_variants": 116,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 12,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 3
+            }
+          }
+        },
+        "topic": {
+          "grids": {
+            "questions": 13,
+            "answered_variants": 52,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 4,
+              "gcc-O3": 4,
+              "clang-O2": 1
+            }
+          },
+          "numeric": {
+            "questions": 3,
+            "answered_variants": 12,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 0,
+              "gcc-O3": 1,
+              "clang-O2": 0
+            }
+          },
+          "optimization": {
+            "questions": 12,
+            "answered_variants": 48,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 3,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "ordering": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 1,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 2,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "records": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 6,
+              "gcc-O2": 5,
+              "gcc-O3": 3,
+              "clang-O2": 3
+            }
+          },
+          "representation": {
+            "questions": 1,
+            "answered_variants": 4,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 0,
+              "gcc-O2": 0,
+              "gcc-O3": 0,
+              "clang-O2": 0
+            }
+          },
+          "sequences": {
+            "questions": 7,
+            "answered_variants": 28,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 7,
+              "gcc-O2": 3,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "signal": {
+            "questions": 8,
+            "answered_variants": 32,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 3,
+              "gcc-O2": 2,
+              "gcc-O3": 1,
+              "clang-O2": 0
+            }
+          },
+          "state-machines": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 7,
+              "gcc-O2": 3,
+              "gcc-O3": 3,
+              "clang-O2": 4
+            }
+          },
+          "text": {
+            "questions": 9,
+            "answered_variants": 36,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 5,
+              "gcc-O2": 2,
+              "gcc-O3": 5,
+              "clang-O2": 2
+            }
+          }
+        },
+        "skill": {
+          "bit-fields": {
+            "questions": 14,
+            "answered_variants": 56,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 9,
+              "gcc-O2": 5,
+              "gcc-O3": 3,
+              "clang-O2": 1
+            }
+          },
+          "bounds": {
+            "questions": 12,
+            "answered_variants": 48,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 9,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 2
+            }
+          },
+          "buffer-writes": {
+            "questions": 27,
+            "answered_variants": 108,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 16,
+              "gcc-O2": 8,
+              "gcc-O3": 5,
+              "clang-O2": 2
+            }
+          },
+          "early-exit": {
+            "questions": 4,
+            "answered_variants": 16,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 4,
+              "gcc-O2": 3,
+              "gcc-O3": 2,
+              "clang-O2": 0
+            }
+          },
+          "error-contract": {
+            "questions": 4,
+            "answered_variants": 16,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 3,
+              "gcc-O3": 1,
+              "clang-O2": 0
+            }
+          },
+          "indirect-indexing": {
+            "questions": 38,
+            "answered_variants": 152,
+            "both_passed": 7,
+            "passed_by_level": {
+              "gcc-O0": 22,
+              "gcc-O2": 10,
+              "gcc-O3": 11,
+              "clang-O2": 9
+            }
+          },
+          "loop-state": {
+            "questions": 13,
+            "answered_variants": 52,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 10,
+              "gcc-O2": 5,
+              "gcc-O3": 6,
+              "clang-O2": 1
+            }
+          },
+          "nested-loops": {
+            "questions": 47,
+            "answered_variants": 188,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 23,
+              "gcc-O2": 11,
+              "gcc-O3": 10,
+              "clang-O2": 8
+            }
+          },
+          "ordering": {
+            "questions": 18,
+            "answered_variants": 72,
+            "both_passed": 1,
+            "passed_by_level": {
+              "gcc-O0": 9,
+              "gcc-O2": 6,
+              "gcc-O3": 3,
+              "clang-O2": 1
+            }
+          },
+          "packed-output": {
+            "questions": 23,
+            "answered_variants": 92,
+            "both_passed": 6,
+            "passed_by_level": {
+              "gcc-O0": 13,
+              "gcc-O2": 8,
+              "gcc-O3": 7,
+              "clang-O2": 6
+            }
+          },
+          "recurrence": {
+            "questions": 26,
+            "answered_variants": 104,
+            "both_passed": 5,
+            "passed_by_level": {
+              "gcc-O0": 14,
+              "gcc-O2": 5,
+              "gcc-O3": 2,
+              "clang-O2": 4
+            }
+          },
+          "rounding": {
+            "questions": 6,
+            "answered_variants": 24,
+            "both_passed": 2,
+            "passed_by_level": {
+              "gcc-O0": 4,
+              "gcc-O2": 4,
+              "gcc-O3": 3,
+              "clang-O2": 0
+            }
+          },
+          "saturation": {
+            "questions": 2,
+            "answered_variants": 8,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 0,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "signedness": {
+            "questions": 5,
+            "answered_variants": 20,
+            "both_passed": 0,
+            "passed_by_level": {
+              "gcc-O0": 2,
+              "gcc-O2": 1,
+              "gcc-O3": 1,
+              "clang-O2": 1
+            }
+          },
+          "state-machine": {
+            "questions": 11,
+            "answered_variants": 44,
+            "both_passed": 4,
+            "passed_by_level": {
+              "gcc-O0": 9,
+              "gcc-O2": 5,
+              "gcc-O3": 5,
+              "clang-O2": 5
+            }
+          },
+          "tie-breaking": {
+            "questions": 38,
+            "answered_variants": 152,
+            "both_passed": 3,
+            "passed_by_level": {
+              "gcc-O0": 18,
+              "gcc-O2": 7,
+              "gcc-O3": 8,
+              "clang-O2": 7
+            }
+          }
+        }
+      },
+      "outcomes": {
+        "compile_error": 123,
+        "wrong_output": 92,
+        "passed": 103,
+        "runtime_error": 1,
+        "timeout": 1
+      }
+    }
+  },
+  "gcc_clang_O2_first_block_pairs": {
+    "both": 14,
+    "gcc_only": 18,
+    "neither": 38,
+    "clang_only": 10
+  },
+  "identical_gcc_O2_O3": {
+    "questions": 24,
+    "different_first_block_pass_status": 5
+  }
+}

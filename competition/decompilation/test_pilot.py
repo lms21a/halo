@@ -1,5 +1,6 @@
 """Regression checks for the complete assembly-to-C grading path."""
 
+import csv
 import io
 import json
 import tempfile
@@ -9,6 +10,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from corpus import items
+from curriculum import SKILLS, STAGES, TOPICS, topic
 from pilot import LEVELS, build_prompt, extract_first_c_block, load_answers, run, suite_items
 
 
@@ -29,12 +31,21 @@ class PilotTest(unittest.TestCase):
                 rows.append({"id": row["id"], "prompt_sha256": row["prompt_sha256"], "answer": sources[item.id]})
         return rows
 
-    def grade(self, rows, suite="pilot"):
+    def grade(self, rows, suite="pilot", *, stage=None, family=None, skills=()):
         self.answers.write_text("".join(json.dumps(row) + "\n" for row in rows))
         output = io.StringIO()
         with redirect_stdout(output):
             run(
-                Namespace(command="grade", answers=self.answers, seed=42, suite=suite, first_c_block=False),
+                Namespace(
+                    command="grade",
+                    answers=self.answers,
+                    seed=42,
+                    suite=suite,
+                    first_c_block=False,
+                    stage=stage,
+                    topic=family,
+                    skill=list(skills),
+                ),
                 self.folder,
             )
         return json.loads(output.getvalue())
@@ -57,6 +68,71 @@ class PilotTest(unittest.TestCase):
         self.assertEqual(len({r["prompt_sha256"] for r in rows}), 48)
         report = self.grade(rows, "hard")
         self.assertEqual(report["outcomes"], {"passed": 48}, report["results"])
+
+    def test_curriculum_inventory_and_expansion_references(self):
+        corpus = suite_items("curriculum")
+        expansion = suite_items("expansion")
+        self.assertEqual([i.id for i in expansion], [f"q{n:02d}" for n in range(1, 53)])
+        self.assertEqual(len(corpus), 100)
+        expected_ids = {i.id for i in items() + suite_items("hard") + expansion}
+        self.assertEqual({i.id for i in corpus}, expected_ids)
+        for attr in ("id", "source", "name"):
+            self.assertEqual(len({getattr(i, attr) for i in corpus}), 100, attr)
+        self.assertEqual({i.stage for i in corpus}, set(STAGES))
+        self.assertEqual({topic(i) for i in corpus}, set(TOPICS))
+        self.assertEqual({s for i in corpus for s in i.skills}, set(SKILLS))
+        for item in corpus:
+            self.assertTrue(2 <= len(set(item.skills)) == len(item.skills) <= 4, item.id)
+            self.assertTrue(item.boundaries, item.id)
+        rows = self.rows({i.id: i.source for i in expansion}, expansion)
+        self.assertEqual(len({r["prompt_sha256"] for r in rows}), 104)
+        report = self.grade(rows, "expansion")
+        self.assertEqual(report["outcomes"], {"passed": 104}, report["results"])
+        self.assertEqual(report["both_levels"], {"passed": 52, "total": 52})
+
+    def test_filtered_catalog_and_score_replay(self):
+        inventory = suite_items("curriculum")
+        required = ["signedness", "bounds"]
+        members = [
+            i
+            for i in inventory
+            if i.stage == 1 and topic(i) == "representation" and all(s in i.skills for s in required)
+        ]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            run(
+                Namespace(command="catalog", suite="curriculum", stage=1, topic="representation", skill=required),
+                self.folder,
+            )
+        catalog = list(csv.DictReader(io.StringIO(output.getvalue())))
+        self.assertEqual([row["id"] for row in catalog], [i.id for i in members])
+        self.assertIn("f01", [i.id for i in members])
+        outside = next(i for i in inventory if i not in members)
+        rows = self.rows({i.id: i.source for i in (members[0], outside)}, [members[0], outside])
+        report = self.grade(rows[1:], "curriculum", stage=1, family="representation", skills=required)
+        self.assertEqual(report["both_levels"], {"passed": 0, "total": len(members)})
+        metrics = report["by_curriculum"]
+        for bucket in (metrics["stage"]["1"], metrics["topic"]["representation"], metrics["skill"]["bounds"]):
+            self.assertEqual(
+                bucket,
+                {
+                    "questions": len(members),
+                    "answered_variants": 1,
+                    "both_passed": 0,
+                    "passed_by_level": {"O0": 0, "O2": 1},
+                },
+            )
+
+    def test_optimal_score_with_wrong_tie_break_fails_on_buffer(self):
+        item = next(i for i in suite_items("expansion") if i.name == "mark_nonadjacent_optimum")
+        changed = item.source.replace("candidate > best[i]", "candidate >= best[i]")
+        self.assertNotEqual(changed, item.source)
+        rows = self.rows({item.id: changed}, [item])
+        report = self.grade(rows, "expansion", stage=4, family="optimization", skills=["buffer-writes"])
+        for result in report["results"]:
+            if result["id"].startswith(item.id + "-"):
+                self.assertEqual((result["status"], result["mismatch"]), ("wrong_output", "buffer"))
+        self.assertEqual(report["outcomes"]["wrong_output"], 2)
 
     def test_failing_and_missing_answers_keep_their_denominators(self):
         corpus = items()

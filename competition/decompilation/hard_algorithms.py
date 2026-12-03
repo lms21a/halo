@@ -48,6 +48,8 @@ def items() -> list[Item]:
                 range(64),
             ),
             bytes(range(8)),
+            stage=4,
+            skills=("nested-loops", "recurrence", "packed-output"),
         ),
         Item(
             "h18",
@@ -83,6 +85,8 @@ def items() -> list[Item]:
                 (0, [17, 32, 1, 47, 1, 240, 0, 0]),
                 (0xFFFFFFFF, list(range(64))),
             ),
+            stage=4,
+            skills=("ordering", "tie-breaking", "buffer-writes"),
         ),
         Item(
             "h19",
@@ -124,6 +128,8 @@ def items() -> list[Item]:
                 [255] * 64,
                 range(64),
             ),
+            stage=4,
+            skills=("recurrence", "nested-loops", "tie-breaking"),
         ),
         Item(
             "h20",
@@ -156,6 +162,8 @@ def items() -> list[Item]:
                 (32, [1, 2, 3, 4, 5]),
                 (0xFFFF, range(64)),
             ),
+            stage=4,
+            skills=("indirect-indexing", "buffer-writes", "recurrence"),
         ),
         Item(
             "h21",
@@ -193,6 +201,8 @@ def items() -> list[Item]:
                 [0, 1, 2] + [3] * 58 + [0, 1, 2],
             ),
             bytes(range(8)),
+            stage=4,
+            skills=("indirect-indexing", "tie-breaking", "loop-state"),
         ),
         Item(
             "h22",
@@ -228,6 +238,8 @@ def items() -> list[Item]:
                 bytes([1] * 32 + [2] + [1] * 31),
             ),
             b"abca",
+            stage=4,
+            skills=("nested-loops", "tie-breaking", "early-exit"),
         ),
         Item(
             "h23",
@@ -265,6 +277,8 @@ def items() -> list[Item]:
                 [32, 65, 96, 255],
                 range(64),
             ),
+            stage=4,
+            skills=("indirect-indexing", "tie-breaking", "packed-output"),
         ),
         Item(
             "h24",
@@ -311,5 +325,7 @@ def items() -> list[Item]:
                 [7] + [255] * 63,
             ),
             bytes(range(4)),
+            stage=4,
+            skills=("indirect-indexing", "nested-loops", "tie-breaking"),
         ),
     ]

@@ -2,7 +2,7 @@
 
 import random
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from textwrap import dedent, indent
 
 Case = tuple[int, int, bytes]
@@ -22,6 +22,8 @@ class Item:
     body: str
     boundaries: tuple[Case, ...]
     alphabet: bytes = b""
+    stage: int = field(kw_only=True)
+    skills: tuple[str, ...] = field(kw_only=True)
 
     @property
     def signature(self) -> str:
@@ -59,6 +61,8 @@ def items() -> list[Item]:
             return v >= 2048 ? v - 4096 : v;
         """,
             read_cases(b"", b"\xff", b"\0\0", b"\xff\x07", b"\0\x08", b"\xff\xff", b"\0\xf8!", b"\x01\xf0"),
+            stage=1,
+            skills=("signedness", "bit-fields", "bounds"),
         ),
         Item(
             "f02",
@@ -74,6 +78,8 @@ def items() -> list[Item]:
             return (int32_t)v;
         """,
             scalar_cases((0, 0), (1, 0), (0, 1), (8, 8), (15, 0), (0, 15), (16, 16)),
+            stage=2,
+            skills=("bit-fields", "loop-state"),
         ),
         Item(
             "f03",
@@ -86,6 +92,8 @@ def items() -> list[Item]:
             return (int32_t)(((v << k) | (v >> ((16u - k) & 15u))) & 65535u);
         """,
             scalar_cases((1, 0), (1, 15), (1, 16), (1, 17), (0x8000, 1), (0xFFFF0001, 0xFFFFFFFF), (0x55AA, 8)),
+            stage=1,
+            skills=("bit-fields", "bounds"),
         ),
         Item(
             "f04",
@@ -102,6 +110,8 @@ def items() -> list[Item]:
             scalar_cases(
                 (0, 255), (127, 1), (128, 1), (129, 1), (383, 1), (384, 1), (385, 1), (65535, 255), (65537, 257)
             ),
+            stage=2,
+            skills=("rounding", "bit-fields", "tie-breaking"),
         ),
         Item(
             "f05",
@@ -119,6 +129,8 @@ def items() -> list[Item]:
             scalar_cases(
                 (9, 0), (10, 0), (19, 0), (20, 0), (21, 0), (39, 0), (40, 0), (41, 0), (265, 255), (264, 255)
             ),
+            stage=1,
+            skills=("bounds", "bit-fields"),
         ),
         Item(
             "f06",
@@ -143,6 +155,8 @@ def items() -> list[Item]:
                 (5, 0x0505),
                 (6, 0x0505),
             ),
+            stage=1,
+            skills=("bounds", "bit-fields"),
         ),
         Item(
             "f07",
@@ -161,6 +175,8 @@ def items() -> list[Item]:
             scalar_cases(
                 *[(month, 2024) for month in range(14)], (2, 1900), (2, 2000), (2, 2023), (2, 2100), (2, 2400)
             ),
+            stage=2,
+            skills=("bounds", "error-contract"),
         ),
         Item(
             "f08",
@@ -174,6 +190,8 @@ def items() -> list[Item]:
             return (int32_t)(2u * (v - lo) <= step ? lo : lo + step);
         """,
             scalar_cases((0, 5), (2, 5), (3, 5), (4, 5), (6, 5), (9, 5), (65535, 255), (65535, 0), (4, 4)),
+            stage=2,
+            skills=("rounding", "tie-breaking"),
         ),
         Item(
             "f09",
@@ -187,6 +205,8 @@ def items() -> list[Item]:
             return -1;
         """,
             read_cases(b"", b"a", b"aa", b"ba", b"abcdc", b"bbab", b"\x7f\x80", b"abc"),
+            stage=2,
+            skills=("loop-state", "early-exit", "ordering"),
         ),
         Item(
             "f10",
@@ -203,6 +223,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b"a", b"ab", b"abbbb", b"aaabb", b"abbcccaa", b"x" * 64),
             b"abc",
+            stage=2,
+            skills=("loop-state", "bounds"),
         ),
         Item(
             "f11",
@@ -217,6 +239,8 @@ def items() -> list[Item]:
             return last;
         """,
             read_cases(b"", b"a", b"az", b"aza", b"azza", b"azaya", b"zyx", b"\0\xff\x80"),
+            stage=2,
+            skills=("ordering", "loop-state"),
         ),
         Item(
             "f12",
@@ -233,6 +257,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b"x9", b"1", b"12", b"21", b"123x9", b"0/9", b"9:2"),
             b"01239/:",
+            stage=2,
+            skills=("early-exit", "loop-state"),
         ),
         Item(
             "f13",
@@ -256,6 +282,8 @@ def items() -> list[Item]:
                 b"\xa5\0\x01ab",
                 b"\xa5\x01\0abc",
             ),
+            stage=2,
+            skills=("byte-order", "bounds", "error-contract"),
         ),
         Item(
             "f14",
@@ -274,6 +302,8 @@ def items() -> list[Item]:
                 b"\0",
                 *[w.to_bytes(2, "big") for w in (0, 1, 32, 2048, (23 << 11) | (59 << 5) | 29, 24 << 11, 60 << 5, 30)],
             ),
+            stage=2,
+            skills=("byte-order", "bit-fields", "bounds"),
         ),
         Item(
             "f15",
@@ -293,6 +323,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b"\0", b"\0\0", b"\x02xy", b"\x02x", b"\x01x\x02yz", b"\x01x\x02y", b"\xff"),
             bytes(range(5)),
+            stage=2,
+            skills=("bounds", "early-exit", "error-contract"),
         ),
         Item(
             "f16",
@@ -306,6 +338,8 @@ def items() -> list[Item]:
             return value;
         """,
             read_cases(b"", b"ab", b"\x12\x34\0", b"\x7f\xff\x01", b"\x80\0\x01", b"\x80\0\xfe", b"\xff\xff\xff"),
+            stage=1,
+            skills=("byte-order", "signedness"),
         ),
         Item(
             "f17",
@@ -324,6 +358,8 @@ def items() -> list[Item]:
                 (0, b""), (0, b"a"), (0, b"aaaa"), (0, b"aabcccca"), (0, b"abcd"), (0, b"bbaa"), (0, b"\0\0\xff")
             ),
             b"abc",
+            stage=2,
+            skills=("buffer-writes", "loop-state"),
         ),
         Item(
             "f18",
@@ -343,6 +379,8 @@ def items() -> list[Item]:
             write_cases(
                 (2, b""), (0, b"abc"), (1, b"abc"), (2, b"abc"), (3, b"abc"), (4, b"abcd!"), (0xFFFFFFFF, b"xyz")
             ),
+            stage=2,
+            skills=("buffer-writes", "bounds"),
         ),
         Item(
             "f19",
@@ -361,6 +399,8 @@ def items() -> list[Item]:
             return changed;
         """,
             write_cases((4, b""), (0, b"\0\xff"), (255, b"\0\xff"), (128, b"\x7f\x80\x81"), (257, b"\0\x01\x02")),
+            stage=2,
+            skills=("saturation", "buffer-writes"),
         ),
         Item(
             "f20",
@@ -376,6 +416,8 @@ def items() -> list[Item]:
             return value;
         """,
             write_cases((511, b""), (255, b"\x01"), (0, b"\x01\x02\x03"), (10, b"\xff\0\x03"), (0, bytes(range(64)))),
+            stage=2,
+            skills=("recurrence", "buffer-writes"),
         ),
         Item(
             "f21",
@@ -396,6 +438,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b'"', b'""', b'"a" "b"', rb'"a\"b"', rb'"a\\"', rb'\"x"', rb'"a\"'),
             b'aa"\\',
+            stage=3,
+            skills=("state-machine", "loop-state"),
         ),
         Item(
             "f22",
@@ -417,6 +461,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b"abc", b"(", b")", b")(", b"(a())", b"()()", b"(())("),
             b"abc()",
+            stage=3,
+            skills=("state-machine", "early-exit", "error-contract"),
         ),
         Item(
             "f23",
@@ -435,6 +481,8 @@ def items() -> list[Item]:
         """,
             read_cases(b"", b"123", b"9abc", b"abc9x", b"ab_1c", b"9Z0z-4a", b"@A[Z`a{z", b"\x80a\xff9b"),
             b"aAz09 _",
+            stage=2,
+            skills=("state-machine", "bounds"),
         ),
         Item(
             "f24",
@@ -458,6 +506,8 @@ def items() -> list[Item]:
                 b"", b"0", b"_0", b"0_", b"1_2", b"1__2", b"01", b"9999", b"10_000", b"9a", b"000_000", b"99999?"
             ),
             b"019_?",
+            stage=3,
+            skills=("state-machine", "bounds", "error-contract"),
         ),
     ]
 

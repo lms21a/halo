@@ -34,7 +34,7 @@ partner_tracks: []
 title: "Function-level x86-64 decompilation"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "A pilot evaluator compares recovered C with the original compiled function on the same inputs."
+description: "A four-stage development evaluator compares recovered C with the original compiled function and scores recovery by topic and skill."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -109,7 +109,7 @@ finetune:
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: ""      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: 'python competition/decompilation/pilot.py evaluate --suite hard --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: 'python competition/decompilation/pilot.py evaluate --suite curriculum --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "competition/decompilation/"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -166,3 +166,4 @@ extra:
   model: "thinkingmachines/Inkling-2-Mini"
   hard_scope: "24 new functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
   pilot_scope: "24 functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
+  curriculum_scope: "100 functions (24 pilot, 24 hard, 52 new), 200 prompts, 4 stages, 10 topics, 17 skills"

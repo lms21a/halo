@@ -47,6 +47,8 @@ def items() -> list[Item]:
                 b"\x01!\xc0",
                 b"\x43abc",
             ),
+            stage=4,
+            skills=("bounds", "state-machine", "error-contract", "nested-loops"),
         ),
         Item(
             "h10",
@@ -92,6 +94,8 @@ def items() -> list[Item]:
                 b'a,;,"y"',
             ),
             b'ab,;"',
+            stage=3,
+            skills=("state-machine", "error-contract", "early-exit"),
         ),
         Item(
             "h11",
@@ -130,6 +134,8 @@ def items() -> list[Item]:
                 bytes([4, 9, 0]),
                 bytes([0xBF, 255, 255]) * 6,
             ),
+            stage=3,
+            skills=("state-machine", "tie-breaking", "error-contract"),
         ),
         Item(
             "h12",
@@ -176,6 +182,8 @@ def items() -> list[Item]:
                 b"-",
             ),
             b"00123+-,;9",
+            stage=3,
+            skills=("state-machine", "signedness", "error-contract"),
         ),
         Item(
             "h13",
@@ -211,6 +219,8 @@ def items() -> list[Item]:
                 (0, b"\x00\x10\x20"),
                 (0x101, bytes([19, 0, 1, 255])),
             ),
+            stage=4,
+            skills=("state-machine", "buffer-writes", "error-contract"),
         ),
         Item(
             "h14",
@@ -251,6 +261,8 @@ def items() -> list[Item]:
                 (0, b"'hello' world"),
             ),
             b"ABxyz  '\\\t",
+            stage=3,
+            skills=("state-machine", "buffer-writes", "error-contract"),
         ),
         Item(
             "h15",
@@ -284,6 +296,8 @@ def items() -> list[Item]:
                 (7, bytes([245, 255, 254, 255])),
                 (0, bytes([0, 0, 2, 2, 4, 4])),
             ),
+            stage=3,
+            skills=("ordering", "buffer-writes", "error-contract"),
         ),
         Item(
             "h16",
@@ -322,5 +336,7 @@ def items() -> list[Item]:
                 (5, bytes([64, 65, 66, 67])),
                 (2, bytes([129])),
             ),
+            stage=3,
+            skills=("indirect-indexing", "state-machine", "buffer-writes"),
         ),
     ]

@@ -41,6 +41,8 @@ def items():
                     )
                 ]
             ),
+            stage=3,
+            skills=("rounding", "signedness", "saturation", "tie-breaking"),
         ),
         Item(
             "h02",
@@ -73,6 +75,8 @@ def items():
                 (0x88888887, 0x88888889),
                 (1, 1 << 28),
             ),
+            stage=3,
+            skills=("bit-fields", "nested-loops", "tie-breaking", "packed-output"),
         ),
         Item(
             "h03",
@@ -106,6 +110,8 @@ def items():
                 (127, bytes([128] * 12 + [125] * 12)),
                 (50, bytes([54, 58, 59, 55, 50, 46, 40])),
             ),
+            stage=3,
+            skills=("recurrence", "signedness", "saturation", "buffer-writes"),
         ),
         Item(
             "h04",
@@ -139,6 +145,8 @@ def items():
                 bytes([0, 1, 2, 0, 20, 22, 23]),
                 bytes([10, 10, 11, 11]),
             ),
+            stage=4,
+            skills=("nested-loops", "tie-breaking", "packed-output"),
         ),
         Item(
             "h05",
@@ -179,6 +187,8 @@ def items():
                 bytes([0, 4, 0, 4, 0]),
                 bytes([0, 10, 10, 10]),
             ),
+            stage=4,
+            skills=("nested-loops", "tie-breaking", "bounds"),
         ),
         Item(
             "h06",
@@ -216,6 +226,8 @@ def items():
                 bytes(range(64)),
                 bytes([0, 0, 0, 0, 128]),
             ),
+            stage=3,
+            skills=("bit-fields", "signedness", "rounding"),
         ),
         Item(
             "h07",
@@ -251,6 +263,8 @@ def items():
                 (0x101, bytes([0, 2, 1, 2, 1, 2, 255])),
                 (0xFFFF, bytes(range(64))),
             ),
+            stage=4,
+            skills=("recurrence", "rounding", "buffer-writes", "nested-loops"),
         ),
         Item(
             "h08",
@@ -282,5 +296,7 @@ def items():
                 bytes([4, 7, 16, 4, 1, 128, 16, 0, 0]),
                 bytes([250, 0, 0, 0, 254, 1] * 10),
             ),
+            stage=4,
+            skills=("recurrence", "packed-output", "error-contract"),
         ),
     ]

@@ -14,10 +14,14 @@ from collections import Counter
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import curriculum_algorithms
+import curriculum_representation
+import curriculum_streams
 import hard_algorithms
 import hard_numeric
 import hard_records
 from corpus import cases, items
+from curriculum import SKILLS, STAGES, TOPICS, grouped_scores, select_questions, topic, write_catalog
 from isolation import CandidateError, compile_program, link_reference, run_program
 
 LEVELS = ("O0", "O2")
@@ -148,13 +152,24 @@ def suite_items(suite):
         return hard_numeric.items() + hard_records.items() + hard_algorithms.items()
     if suite == "pilot":
         return items()
+    if suite == "expansion":
+        return curriculum_representation.items() + curriculum_streams.items() + curriculum_algorithms.items()
+    if suite == "curriculum":
+        pool = suite_items("pilot") + suite_items("hard") + suite_items("expansion")
+        return sorted(pool, key=lambda item: (item.stage, topic(item), item.id))
     raise ValueError(f"unknown suite {suite}")
 
 
 def run(args, folder, answer_file=None):
-    corpus = suite_items(args.suite)
+    universe = suite_items(args.suite)
+    corpus = select_questions(universe, args.stage, args.topic, args.skill)
+    if not corpus:
+        raise ValueError("no questions match these curriculum filters")
+    if args.command == "catalog":
+        write_catalog(sys.stdout, corpus)
+        return
     predictions = load_answers(args.answers) if args.command == "grade" else {}
-    known = {f"{item.id}-{level}" for item in corpus for level in LEVELS}
+    known = {f"{item.id}-{level}" for item in universe for level in LEVELS}
     if unknown := predictions.keys() - known:
         raise ValueError(f"unknown prediction IDs: {sorted(unknown)}")
     results = []
@@ -201,6 +216,8 @@ def run(args, folder, answer_file=None):
         "suite": args.suite,
         "first_c_block": args.first_c_block,
         "case_seed": args.seed,
+        "selection": {"stage": args.stage, "topic": args.topic, "skills": args.skill},
+        "by_curriculum": grouped_scores(corpus, results, LEVELS),
         "prompt_hashes": prompt_hashes,
         "disassembler": subprocess.check_output(["objdump", "--version"], text=True).splitlines()[0],
         "compiler": subprocess.check_output(["gcc", "-dumpfullversion"], text=True).strip(),
@@ -226,6 +243,7 @@ def run(args, folder, answer_file=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    catalog = commands.add_parser("catalog", help="export question IDs, stages, topics and skills as CSV")
     prompts = commands.add_parser("prompts", help="emit model-facing prompts as JSONL")
     grade = commands.add_parser("grade", help="score recorded first answers")
     grade.add_argument("--answers", type=Path, required=True)
@@ -236,13 +254,26 @@ def main():
     model.add_argument("--temperature", type=float, default=0)
     model.add_argument("--max-tokens", type=int, default=4096)
     model.add_argument("--request-timeout", type=float, default=300)
-    for command in (prompts, grade, model):
-        command.add_argument("--suite", choices=("pilot", "hard"), default="pilot")
+    for command in (catalog, prompts, grade, model):
+        command.add_argument(
+            "--suite",
+            choices=("pilot", "hard", "expansion", "curriculum"),
+            default="curriculum" if command is catalog else "pilot",
+        )
+        command.add_argument("--stage", type=int, choices=STAGES)
+        command.add_argument("--topic", choices=TOPICS)
+        command.add_argument(
+            "--skill",
+            choices=SKILLS,
+            action="append",
+            default=[],
+            help="require this skill; repeat to require all selected skills",
+        )
     for command in (grade, model):
         command.add_argument("--first-c-block", action="store_true", help="grade the first C fence if present")
         command.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
-    if platform.system() != "Linux" or platform.machine() != "x86_64":
+    if args.command != "catalog" and (platform.system() != "Linux" or platform.machine() != "x86_64"):
         parser.error("this pilot requires x86-64 Linux")
     with tempfile.TemporaryDirectory(prefix="halo-decompile-") as folder:
         if args.command == "evaluate":

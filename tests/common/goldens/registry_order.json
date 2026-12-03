@@ -336,7 +336,6 @@
   "InklingForConditionalGeneration": "InklingHeadTransform"
  },
  "weight-sync clients": {
-  "lfm3": "LFM3WeightSyncClient",
   "sglang": "SGLangWeightSyncClient",
   "vllm": "VLLMWeightSyncClient"
  },
@@ -991,8 +990,7 @@
  },
  "optimizer builders": {
   "muon": "muon_optimizer_from_args",
-  "flash_adamw": "flash_adamw_optimizer_from_args",
-  "offloaded_adamw": "offloaded_adamw_optimizer_from_args"
+  "flash_adamw": "flash_adamw_optimizer_from_args"
  },
  "environments": [
   "react_math",

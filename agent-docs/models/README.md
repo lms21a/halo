@@ -153,7 +153,6 @@ Each family page covers its model-specific caveats (attention quirks, checkpoint
 - [Gemma 4 MoE](gemma4.md): router outside the EP-wrapped module.
 - [Bailing MoE / Ling](bailing.md): softmax GQA + shared experts; needs `trust_remote_code`.
 - [LFM-2 MoE](lfm2.md): sigmoid routing with optional expert-bias buffer.
-- [LFM3](lfm3.md) covers the dense learner and the native rollout actor for LiquidAI/LFM3-1.7B.
 - [Mistral4 MoE](mistral4.md): Mistral3 VLM text backbone, MLA attention.
 - [Ministral 3](ministral3.md): dense `mistral3` composites (Pixtral + `ministral3`), loaded whole; LoRA targets the language model by regex.
 - [Muse Glimmer](muse-glimmer.md): Meta's dense composite, sliding RoPE layers and full NoPE ones over two KV heads, an attention output gate and a scaled, capped head; loaded whole, LoRA targets the language model by regex. Each of its SFT, preference, reward, classification and offline GRPO recipes ran once for 20 steps on the release, those past SFT on 4 GPUs with local copies of their datasets; the reward run's collapse is not explained ([Known limits](muse-glimmer.md#known-limits)).

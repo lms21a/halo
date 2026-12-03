@@ -655,8 +655,6 @@ MANIFEST: dict[str, TestSpec] = {
     "kernels/test_cudnn_sdpa_hopper_guard.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
     "models/test_inkling2_relative_flex.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=900),
     "models/test_inkling2_block_residual.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
-    "models/test_lfm3_dense_learner.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
-    "models/test_lfm3_native_actor.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=900),
     "kernels/test_weight_sync_param_buffer_cuda.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
     "kernels/test_weight_sync_stage_once.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
     "kernels/test_weight_sync_stream_safety.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=300),
@@ -693,7 +691,6 @@ MANIFEST: dict[str, TestSpec] = {
     ),
     "optimizers/test_flash_adamw.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
     "optimizers/test_lowp_master_feasibility.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
-    "optimizers/test_offloaded_adamw.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
     "optimizers/test_muon_parallel.py": TestSpec(
         nproc=2,
         markers=("gpu", "full", "2gpu", "ep", "tp", "etp", "moe", "qwen3"),
@@ -1649,9 +1646,6 @@ MANIFEST: dict[str, TestSpec] = {
     # SERVER_TIER model; the script docstring has the server launch.
     "trainers/grpo/test_step3p7_vllm_weight_sync_e2e.py": TestSpec(
         nproc=1, markers=("gpu", "full", "1gpu", "ep", "moe", "step3p7", "vllm_server"), timeout=1200
-    ),
-    "trainers/grpo/test_lfm3_weight_sync.py": TestSpec(
-        nproc=2, markers=("gpu", "core", "2gpu"), timeout=900, launcher="python"
     ),
     "trainers/grpo/test_weight_push_exact.py": TestSpec(
         nproc=2,

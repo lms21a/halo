@@ -8,7 +8,6 @@ from typing import Any
 
 from halo.environments.episodes.candidate_logprobs import parse_sglang_candidates
 from halo.environments.rollout_config import (
-    LFM3_BACKEND,
     SGLANG_BACKEND,
     VLLM_BACKEND,
     RolloutConfig,
@@ -99,7 +98,7 @@ def _capture_sglang(
     return ids, logprobs, choice.get("prompt_token_ids")
 
 
-_TOKEN_CAPTURE = {VLLM_BACKEND: _capture_vllm, SGLANG_BACKEND: _capture_sglang, LFM3_BACKEND: _capture_sglang}
+_TOKEN_CAPTURE = {VLLM_BACKEND: _capture_vllm, SGLANG_BACKEND: _capture_sglang}
 
 
 def capture_generation_tokens(

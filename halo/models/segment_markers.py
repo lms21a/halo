@@ -93,11 +93,7 @@ def segment_markers_for(model_config) -> SegmentMarkers:
         return SegmentMarkers()
     gated_delta_net = has_gated_delta_net_layers(model_config)
     return SegmentMarkers(
-        seq_idx=(
-            gated_delta_net
-            or model_type_matches(model_config, *_SEQ_IDX_MODEL_TYPE_PREFIXES)
-            or getattr(model_config, "model_type", None) == "lfm3"
-        ),
+        seq_idx=gated_delta_net or model_type_matches(model_config, *_SEQ_IDX_MODEL_TYPE_PREFIXES),
         cu_seq_lens=gated_delta_net,
     )
 

@@ -81,7 +81,7 @@ DENSE_MODES = ("fsdp",)
 def syncable_ep_classes() -> set[type]:
     """Every EP family class some engine takes an online update for: declared syncable and its own ``model_type``
     unrefused by a client."""
-    clients = [resolve_weight_sync_client(backend) for backend in rollout_backends(general_purpose_only=True)]
+    clients = [resolve_weight_sync_client(backend) for backend in rollout_backends()]
     return {
         cls
         for cls in set(ep_layer_class_by_model_type().values())

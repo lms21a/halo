@@ -58,8 +58,6 @@ from transformers import (
     Lfm2MoeForCausalLM,
     Lfm2VlConfig,
     Lfm2VlForConditionalGeneration,
-    Lfm3Config,
-    Lfm3ForCausalLM,
     Llama4Config,
     Llama4ForConditionalGeneration,
     LlamaConfig,
@@ -308,29 +306,6 @@ def word_level_tokenizer(words: Sequence[str] = ()) -> PreTrainedTokenizerFast:
     backend = Tokenizer(WordLevel(vocab, unk_token="<unk>"))
     backend.pre_tokenizer = Whitespace()
     return PreTrainedTokenizerFast(tokenizer_object=backend, unk_token="<unk>", eos_token="<eos>", pad_token="<eos>")
-
-
-def build_tiny_lfm3() -> Lfm3ForCausalLM:
-    """BF16 LFM3 with the release's RoPE settings, tied head and all three operator types."""
-    config = Lfm3Config(
-        vocab_size=256,
-        hidden_size=128,
-        intermediate_size=192,
-        num_hidden_layers=4,
-        num_attention_heads=4,
-        num_key_value_heads=2,
-        head_dim=32,
-        layer_types=["conv", "full_attention", "sliding_attention", "conv"],
-        sliding_window=8,
-        max_position_embeddings=64,
-        pad_token_id=0,
-        bos_token_id=2,
-        eos_token_id=255,
-    )
-    config._attn_implementation = "eager"
-    with torch.random.fork_rng(devices=[]):
-        torch.default_generator.manual_seed(173)
-        return Lfm3ForCausalLM(config).eval().to(dtype=torch.bfloat16)
 
 
 def build_wide_head_gemma4_reward_checkpoint(path: str, words: Sequence[str], *, seed: int = 0) -> None:

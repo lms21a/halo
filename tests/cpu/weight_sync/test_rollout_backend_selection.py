@@ -15,7 +15,6 @@ from halo.environments.rollout_config import RolloutConfig
 from halo.environments.rollouts.engine_wire import capture_generation_tokens, turn_from_chat_completion
 from halo.environments.rollouts.ray_actors import EnvironmentActor
 from halo.trainers.grpo.rollout.weight_push import reject_unsyncable_model
-from halo.weight_sync.clients.lfm3 import LFM3WeightSyncClient
 from halo.weight_sync.clients.sglang import SGLangWeightSyncClient
 from halo.weight_sync.clients.vllm import VLLMWeightSyncClient
 from halo.weight_sync.registry import resolve_weight_sync_client, rollout_backends
@@ -24,10 +23,9 @@ from tests.common.weight_sync import StockModel, offline_client
 
 
 def test_registry_resolves_every_backend_and_rejects_unknown():
-    assert rollout_backends() == ["lfm3", "sglang", "vllm"]
+    assert rollout_backends() == ["sglang", "vllm"]
     assert resolve_weight_sync_client("vllm") is VLLMWeightSyncClient
     assert resolve_weight_sync_client("sglang") is SGLangWeightSyncClient
-    assert resolve_weight_sync_client("lfm3") is LFM3WeightSyncClient
     with pytest.raises(ValueError, match="Unknown rollout backend"):
         resolve_weight_sync_client("tensorrt")
 
@@ -40,7 +38,7 @@ def test_a_client_defined_outside_the_package_cannot_capture_a_backend_key():
         BACKEND_KEY = "vllm"
 
     assert resolve_weight_sync_client("vllm") is VLLMWeightSyncClient
-    assert rollout_backends() == ["lfm3", "sglang", "vllm"]
+    assert rollout_backends() == ["sglang", "vllm"]
 
 
 def test_sglang_clients_default_to_distinct_group_names_per_server():
@@ -58,7 +56,6 @@ def test_each_engine_pins_the_families_its_loader_cannot_take():
     """Moving a family out means its loader was shown to take the online update in an end-to-end run."""
     assert set(SGLangWeightSyncClient.UNSERVABLE_MODEL_TYPES) == {
         "mistral4",
-        "lfm3",
         "bailing_hybrid",
         "bailing_moe_linear",
         "zaya",
@@ -72,7 +69,6 @@ def test_each_engine_pins_the_families_its_loader_cannot_take():
     assert set(VLLMWeightSyncClient.UNSERVABLE_MODEL_TYPES) == {
         "zaya",
         "mistral4",
-        "lfm3",
         "deepseek_v4",
         "bailing_hybrid",
         "bailing_moe_linear",
@@ -83,7 +79,7 @@ def test_each_engine_pins_the_families_its_loader_cannot_take():
 
 def test_every_unservable_spelling_is_a_family_the_toolkit_trains():
     """An entry for a spelling no EP class claims refuses nothing, and hides a rename."""
-    known = set(ep_layer_class_by_model_type()) | LFM3WeightSyncClient.SUPPORTED_MODEL_TYPES
+    known = set(ep_layer_class_by_model_type())
     for client in (SGLangWeightSyncClient, VLLMWeightSyncClient):
         unknown = set(client.UNSERVABLE_MODEL_TYPES) - known
         assert not unknown, f"{client.__name__} lists model types no EP family claims: {sorted(unknown)}"
@@ -111,7 +107,7 @@ def test_no_client_pause_drops_the_turns_in_flight(backend):
     with their tokens."""
     request = resolve_weight_sync_client(backend).PAUSE_REQUEST
     mode = {**request.get("json", {}), **request.get("params", {})}["mode"]
-    assert mode == {"vllm": "keep", "sglang": "retract", "lfm3": "drain"}[backend]
+    assert mode == {"vllm": "keep", "sglang": "retract"}[backend]
 
 
 def test_every_registered_backend_is_a_selectable_config_value():

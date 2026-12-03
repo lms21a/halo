@@ -372,7 +372,7 @@ takes the model, args and decay parameters and returns an optimizer without touc
 | Condition | Optimizer |
 |---|---|
 | `bf16_optimizer` | `AdamWBF16` (stochastic rounding) |
-| `args.optim` present in the `NAMED_OPTIMIZER_BUILDERS` registry (`halo/optimizers/registry.py`) | The named [optimizer](configuration-reference.md#optimizer-selection) |
+| `args.optim` present in the `NAMED_OPTIMIZER_BUILDERS` registry (`halo/optimizers/registry.py`; Muon, FlashAdamW) | That builder |
 | `fp32_non_ep_params` (or `optim: sgd` on a model with EP layers) | Param groups split by `(weight_decay, dtype, is_dtensor)`, each fused under `optim: adamw_torch_fused` and single-tensor otherwise, `foreach` off (one foreach/fused update cannot mix DTensor and plain-tensor params, and torch refuses foreach beside fused) |
 | else | The base Trainer optimizer |
 

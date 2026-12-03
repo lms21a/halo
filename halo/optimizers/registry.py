@@ -8,7 +8,6 @@ from transformers.training_args import OptimizerNames
 
 from halo.optimizers.flash_adamw import flash_adamw_optimizer_from_args
 from halo.optimizers.muon import muon_optimizer_from_args
-from halo.optimizers.offloaded_adamw import offloaded_adamw_optimizer_from_args
 
 # Their foreach/fused kernels take one tensor type per group; AdamWBF16 auto-replaces them, and create_optimizer
 # rejects them over a mixed plain/DTensor parameter set.
@@ -17,7 +16,6 @@ STOCK_ADAMW_OPTIMIZERS: tuple[str, ...] = ("adamw_torch_fused", "adamw_torch")
 NAMED_OPTIMIZER_BUILDERS: dict[str, tuple[Callable[[torch.nn.Module, Any, Sequence[str]], Any], str]] = {
     "muon": (muon_optimizer_from_args, "Muon (Newton-Schulz orthogonalization)"),
     "flash_adamw": (flash_adamw_optimizer_from_args, "FlashAdamW (quantized states, ~5B/param)"),
-    "offloaded_adamw": (offloaded_adamw_optimizer_from_args, "Fused AdamW (pinned host moments)"),
 }
 
 

@@ -12,7 +12,6 @@ from torch.distributed.device_mesh import init_device_mesh
 from torch.distributed.tensor import DTensor, Replicate, distribute_tensor
 from transformers import Trainer, TrainingArguments
 
-from halo.optimizers.offloaded_adamw import OffloadedAdamW
 from halo.optimizers.param_groups import build_tensor_type_grouped_optimizer
 from halo.trainers.construction.optimizer_selection import build_optimizer
 
@@ -80,11 +79,6 @@ def test_groups_split_by_tensor_type_and_dtype(mesh):
         kinds = {isinstance(p, DTensor) for p in group["params"]}
         assert len(kinds) == 1, "a group mixes DTensor and plain tensors"
     assert sorted(g["weight_decay"] for g in groups) == [0.0, 0.1, 0.1]
-
-
-def test_offloaded_adamw_refuses_dtensor_parameters_before_a_step(mesh):
-    with pytest.raises(ValueError, match="unsharded parameters"):
-        OffloadedAdamW(_model(mesh).parameters())
 
 
 @pytest.mark.parametrize(("optim", "fused"), [("adamw_torch_fused", True), ("adamw_torch", False)])

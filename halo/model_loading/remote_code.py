@@ -20,7 +20,6 @@ from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS
 from halo.checkpoint.atomic import create_staged_file, publish_staged_file
 from halo.model_loading.buffer_repair import default_rope_parameters
 from halo.models.attention.remote_flash_attention import patch_remote_llama_flash_template
-from halo.models.families.lfm3 import patch_remote_lfm3_learner
 from halo.models.families.nemotron_h import set_composite_head_accessors
 from halo.models.introspection.config_access import ties_word_embeddings
 
@@ -90,7 +89,6 @@ def _repair_remote_module(module) -> None:
             setattr(module, name, symbol)
     _shim_dispatchless_eager_attention(module)
     patch_remote_llama_flash_template(module)
-    patch_remote_lfm3_learner(module)
     _fix_legacy_tied_weights_keys(module)
     set_composite_head_accessors(module)
 

@@ -105,13 +105,13 @@ def _links_resolve(message: str) -> None:
             assert anchor in headings, f"{path} has no section #{anchor}"
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 def test_a_full_weight_sync_takes_the_measured_ministral3_tower(backend):
     reject_unsyncable_config(_ministral3_composite(), backend)
     assert dense_tower_refusal(_ministral3_composite()) is None
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 def test_an_unmeasured_dense_tower_under_the_mistral3_spelling_is_refused_before_the_load(backend):
     """Mistral Small 3.x: no engine row has run a sync into its ``mistral`` tower under the composite."""
     with pytest.raises(
@@ -125,7 +125,7 @@ def test_an_unmeasured_dense_tower_under_the_mistral3_spelling_is_refused_before
     _links_resolve(message)
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 @pytest.mark.parametrize("tower", sorted(_DENSE_COMPOSITES))
 def test_adapter_sync_refuses_a_dense_tower_under_the_mistral3_spelling(tower, backend):
     """No engine row has served an adapter on either tower; the measured one names the full-weight sync instead."""
@@ -149,7 +149,7 @@ def test_a_bare_dense_tower_under_a_family_spelling_is_not_called_wrapped():
     assert "text tower" not in reason and "composite" not in reason, reason
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 @pytest.mark.parametrize("tower", sorted(_DENSE_COMPOSITES))
 def test_the_loaded_model_is_gated_as_its_config_was(tower, backend):
     """The gate at the trainer's construction, for a caller that never ran the config gate."""
@@ -186,7 +186,7 @@ def _saved_adapter(tmp_path: Path):
     return peft_model
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 def test_the_export_of_an_adapter_on_a_dense_tower_is_refused_with_a_merge(tmp_path, backend):
     _saved_adapter(tmp_path)
     with pytest.raises(ValueError, match="no routed experts: its ministral3 text tower is dense") as refusal:
@@ -210,7 +210,7 @@ def test_the_merge_the_export_names_folds_the_adapter_into_the_dense_tower(tmp_p
     torch.testing.assert_close(got, want, atol=1e-5, rtol=1e-4)
 
 
-@pytest.mark.parametrize("backend", rollout_backends(general_purpose_only=True))
+@pytest.mark.parametrize("backend", rollout_backends())
 def test_the_plain_ministral3_tower_passes_and_the_mistral4_composite_is_not_called_dense(backend):
     """Devstral 2 123B ships a bare ``ministral3``. Mistral Small 4 is refused for its own reason where it is."""
     reject_unsyncable_config(_ministral3(), backend)

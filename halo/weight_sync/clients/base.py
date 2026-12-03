@@ -155,7 +155,6 @@ class WeightSyncClientBase(UpdateStream, ABC):
     # Env var naming the trainer NIC this engine dials back to.
     GROUP_HOST_ENV: str
     PAUSE_ENDPOINT: str
-    PAUSE_TIMEOUT_S = POST_TIMEOUT_S
     PAUSE_REQUEST: Mapping[str, object] = {}
     RESUME_ENDPOINT: str
     RESUME_REQUEST: Mapping[str, object] = {}
@@ -171,7 +170,6 @@ class WeightSyncClientBase(UpdateStream, ABC):
     FAMILY_IMAGES: Mapping[str, EngineImage] = {}
     # ``model_type`` → why the pinned release cannot take an online update of the family (the gate quotes it).
     UNSERVABLE_MODEL_TYPES: Mapping[str, str] = {}
-    SUPPORTED_MODEL_TYPES: frozenset[str] | None = None
     # ``model_type`` → the image patch (a name in ``ServerFlags.patches``) an update of the family needs.
     REQUIRED_PATCHES: Mapping[str, str] = {}
     # Patch → what an update does on an image without it and what serves one with it, quoted in the refusal. A patch
@@ -788,7 +786,7 @@ class WeightSyncClientBase(UpdateStream, ABC):
     def _quiesce(self) -> None:
         """Pause the engine for an update; flagged first, since an engine pauses before its reply can be lost."""
         self._paused = True
-        self.request("POST", self.PAUSE_ENDPOINT, retry=True, timeout=self.PAUSE_TIMEOUT_S, **self.PAUSE_REQUEST)
+        self.request("POST", self.PAUSE_ENDPOINT, retry=True, timeout=POST_TIMEOUT_S, **self.PAUSE_REQUEST)
 
     def open_update_session(self) -> None:
         """Open the engine's update session; flagged first, as the pause is. Single-shot, as a session retry would

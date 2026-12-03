@@ -27,7 +27,7 @@ For another inference tool, export prompts with `python competition/decompilatio
 
 ## Scope
 
-Both suites are development data. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Training and final model measurements are pending.
+The [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) records each base model’s pass counts, per-prompt verdicts, truncations and cost. Both suites are development data. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Training and final model measurements are pending.
 
 ## Acknowledgment
 

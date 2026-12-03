@@ -42,3 +42,13 @@ For example, add `--precision compact-fp8 --steps 20` to the comparison command 
 For selective MLP recomputation, pass `--retain-mlp-layers N` to the comparison or set `lfm3_retain_mlp_layers: N` in the SFT recipe. In either compact mode, Halo spaces the N retained gate pairs across the decoder. Other MLPs save their BF16 input and rebuild the two projections and their quantized operands during backward. Zero recomputes every gate pair. Omitting the setting retains all pairs.
 
 Pass `--fused-loss` to the comparison to enable fused linear cross-entropy on the candidate. The driver records both recipe hashes because the base revision has no LFM3 Liger applier.
+
+For the width-seven convolution, pass `--gated-conv` or set `lfm3_gated_conv: true` in the SFT recipe. The BF16 training kernel fuses both gates with the depthwise filter. Each tap checks the row and document ID in forward and backward. Evaluation and cache updates use the release convolution.
+
+To reduce saved attention activations, pass `--checkpoint-attention` or set `lfm3_checkpoint_attention: true`. Backward recomputes the attention projections and attention operation in each full and sliding layer. This option composes with MLP gate recomputation. Both options use full-parameter packed SFT on one GPU with whole-layer checkpointing disabled.
+
+This command measures the combined path at 4K with all MLP gate pairs retained.
+
+```bash
+python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
+```

@@ -327,6 +327,12 @@ class SFTScriptArguments(
 ):
     PROJECT_NAME: ClassVar[str] = "sft-tuning"
 
+    lfm3_gated_conv: bool = field(
+        default=False, metadata={"help": "Fuse packed LFM3 width-seven training convolutions."}
+    )
+    lfm3_checkpoint_attention: bool = field(
+        default=False, metadata={"help": "Recompute LFM3 attention during backward."}
+    )
     lfm3_retain_mlp_layers: int | None = field(
         default=None, metadata={"help": "Number of compact LFM3 MLPs that save their gates for backward."}
     )

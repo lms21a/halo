@@ -10,6 +10,8 @@ from datasets import Dataset, DatasetDict
 from huggingface_hub import snapshot_download
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
+from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
+from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.liger.cross_entropy import warm_lfm3_head_loss
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from halo.model_loading.liger.fused_modules import apply_fused_modules_to_model
@@ -75,6 +77,44 @@ def _check_fused_loss(model):
     assert (grad.float() - expected_grad.float()).norm() <= 0.03 * expected_grad.float().norm()
 
 
+def _check_packed_conv(model):
+    model = model.cuda().bfloat16().train()
+    conv = model.model.layers[0].conv
+    # Rows reuse document IDs. The split at token 16 also crosses a Triton tile.
+    docs = torch.tensor([[0] * 16 + [1] * 3, [1] * 2 + [2] * 17], dtype=torch.int32, device="cuda")
+    x = conv.conv.weight.new_empty((2, 19, model.config.hidden_size)).normal_().requires_grad_()
+    params = (x, *conv.parameters())
+    reference = conv(x, seq_idx=docs)
+    upstream = torch.randn_like(reference)
+    expected = torch.autograd.grad(reference, params, upstream)
+    install_short_conv(model, 38)
+    output = conv(x, seq_idx=docs)
+    grads = torch.autograd.grad(output, params, upstream, retain_graph=True)
+    for actual, ref in zip((output, *grads), (reference, *expected), strict=True):
+        assert (actual.float() - ref.float()).norm() <= 0.02 * ref.float().norm()
+    # A loss on the first two tokens of row 2 cannot reach the preceding row or its next document.
+    (dx,) = torch.autograd.grad(output[1, :2].sum(), x)
+    assert dx[1, :2].any() and not dx[0].any() and not dx[1, 2:].any()
+    # A loss within row 1's second document cannot send gradients into its first one.
+    (dx,) = torch.autograd.grad(conv(x, seq_idx=docs)[0, 16:].sum(), x)
+    assert dx[0, 16:].any() and not dx[0, :16].any() and not dx[1].any()
+
+
+def _check_attention_checkpoint(model):
+    model = model.cuda().bfloat16().train()
+    ids = torch.arange(1, 39, device="cuda").reshape(2, 19)
+    params = tuple(model.parameters())
+
+    def evaluate():
+        loss = model(ids, labels=ids, use_cache=False).loss
+        return (loss, *torch.autograd.grad(loss, params))
+
+    expected = evaluate()
+    install_attention_checkpoint(model)
+    for actual, ref in zip(evaluate(), expected, strict=True):
+        torch.testing.assert_close(actual, ref, rtol=0, atol=0)
+
+
 @gpu_test_main(exact_world_size=1, prefix="lfm3_sft", partial_state=False, process_group=False)
 def run(ctx):
     torch.manual_seed(42)
@@ -117,6 +157,8 @@ def run(ctx):
         "packing_strategy": "wrapped",
         "eval_packing": False,
         "train_on_completions_only": False,
+        "lfm3_gated_conv": True,
+        "lfm3_checkpoint_attention": True,
         "lfm3_precision": "compact-fp8",
         "lfm3_retain_mlp_layers": 1,
         "liger_kernel_config": {**recipe["liger_kernel_config"], "fused_linear_cross_entropy": True},
@@ -138,6 +180,8 @@ def run(ctx):
         checkpoint, local_files_only=True, trust_remote_code=True, output_loading_info=True
     )
     _check_fused_loss(trained)
+    _check_packed_conv(trained)
+    _check_attention_checkpoint(trained)
     return {
         "checks": {
             "fused_loss_mask_normalizer_and_grad": True,

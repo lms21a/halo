@@ -62,7 +62,9 @@ from halo.entrypoints.script import (
     run_trainer,
     with_distributed_teardown,
 )
+from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
 from halo.kernels.lfm3.mlp_precision import install_mlp_precision
+from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
 from halo.model_loading.parallel.loader import resolve_policy_attn_implementation
 from halo.model_loading.parallel.model_source import probe_checkpoint
@@ -441,18 +443,19 @@ def main():
     if is_vlm:
         mark_processor_rendered_rows(policy.tokenizer)
     tokenizer = apply_max_length(sft_config, args, model, policy.tokenizer)
-    if args.lfm3_precision is not None:
+    if args.lfm3_precision is not None or args.lfm3_gated_conv or args.lfm3_checkpoint_attention:
         if parallelism_config.world_size != 1 or model_config.use_peft or not _packs_rows(sft_config, metadata):
-            raise ValueError("lfm3_precision requires full-parameter SFT with fixed-size packed rows on one GPU")
+            raise ValueError("LFM3 learner options require full-parameter SFT with fixed-size packed rows on one GPU")
         if sft_config.gradient_checkpointing or args.gradient_checkpointing_plan != "off":
-            raise ValueError("lfm3_precision requires gradient checkpointing disabled")
-        install_mlp_precision(
-            model,
-            args.lfm3_precision,
-            sft_config.max_length * sft_config.per_device_train_batch_size,
-            retain_layers=args.lfm3_retain_mlp_layers,
-        )
-        logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
+            raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
+        tokens = sft_config.max_length * sft_config.per_device_train_batch_size
+        if args.lfm3_gated_conv:
+            install_short_conv(model, tokens)
+        if args.lfm3_checkpoint_attention:
+            install_attention_checkpoint(model)
+        if args.lfm3_precision is not None:
+            install_mlp_precision(model, args.lfm3_precision, tokens, retain_layers=args.lfm3_retain_mlp_layers)
+            logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
     processing_class = install_resolved_tokenizer(policy.processing_class, tokenizer)
     apply_text_path_padding_side(tokenizer, is_vlm)
 

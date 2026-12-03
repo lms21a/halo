@@ -121,7 +121,9 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
     out = tmp_path / "results"
     config = tmp_path / "sft.yaml"
     config.write_text("{}")
-    monkeypatch.setattr(sys, "argv", ["compare", "--out", str(out)])
+    monkeypatch.setattr(
+        sys, "argv", ["compare", "--out", str(out), "--precision", "bf16", "--gated-conv", "--checkpoint-attention"]
+    )
     monkeypatch.setattr(compare.torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(compare, "ensure_git_trusts_checkout", lambda repo: None)
     monkeypatch.setattr(compare, "resolve_commit", lambda *args: "base")
@@ -136,6 +138,9 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
     assert not report["complete_and_comparable"]
     assert not report["point"]["base_fits"] and not report["point"]["head_fits"]
     for side in ("base", "head"):
+        for launch in (r for r in report["launches"] if r["side"] == side):
+            for flag in ("--lfm3_gated_conv=true", "--lfm3_checkpoint_attention=true"):
+                assert (flag in launch["command"]) == (side == "head")
         assert [r["stage"] for r in report["launches"] if r["side"] == side] == [
             "warmup",
             "repeat-1",

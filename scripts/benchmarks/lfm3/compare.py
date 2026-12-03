@@ -168,6 +168,12 @@ def main():
         help="Candidate learner precision. Use bf16 for the existing BF16 MLP arithmetic.",
     )
     parser.add_argument("--retain-mlp-layers", type=int, help="Number of candidate compact MLPs retaining gates.")
+    parser.add_argument(
+        "--gated-conv", action="store_true", help="Fuse the candidate width-seven convolution and its gates."
+    )
+    parser.add_argument(
+        "--checkpoint-attention", action="store_true", help="Recompute candidate attention during backward."
+    )
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -228,6 +234,8 @@ def main():
         "dataset": data,
         "config_sha256": hashes["base"],
         "head_config_sha256": hashes["head"],
+        "head_gated_conv": args.gated_conv,
+        "head_checkpoint_attention": args.checkpoint_attention,
         "head_fused_loss": args.fused_loss,
         "head_precision": args.precision,
         "head_retain_mlp_layers": args.retain_mlp_layers,
@@ -255,6 +263,10 @@ def main():
             command.append(f"--lfm3_precision={args.precision}")
             if args.retain_mlp_layers is not None:
                 command.append(f"--lfm3_retain_mlp_layers={args.retain_mlp_layers}")
+        if side == "head" and args.gated_conv:
+            command.append("--lfm3_gated_conv=true")
+        if side == "head" and args.checkpoint_attention:
+            command.append("--lfm3_checkpoint_attention=true")
         print(f"[lfm3] {name} {side}: {directory}", flush=True)
         status = run_launch(command, trees[side], {**env, "REF_OUT": str(recording)}, directory / "launch.log", 900)
         report["launches"].append(

@@ -150,6 +150,8 @@ _EXPECTED = {
         "images_field": "None",
     },
     "SFTScriptArguments": {
+        "lfm3_gated_conv": "False",
+        "lfm3_checkpoint_attention": "False",
         "lfm3_precision": "None",
         "lfm3_retain_mlp_layers": "None",
         "freeze_vision_tower": "False",

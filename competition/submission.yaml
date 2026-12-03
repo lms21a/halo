@@ -149,7 +149,7 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: ["https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871", "SimplePT LFM3 learner, https://github.com/lms21a/simple-pt/commit/fee259a2783fa2949ae0d443e11340af328092c9", "SimplePT LFM3 learner precision kernels, https://github.com/lms21a/simple-pt/commit/7145e1ec5117a56914fcaf1466749720b8de6e68", "Halo Liger family integration at base_commit", "Liger Kernel 0.8.4 fused linear cross-entropy via SimplePT packed_sft_loss_liger_fused", "Liger Kernel 0.7.0, liger_kernel.ops.rope (paired Q/K layout used by SimplePT)"]
+builds_on: ["https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871", "SimplePT LFM3 learner and packed gated convolution, https://github.com/lms21a/simple-pt/commit/fee259a2783fa2949ae0d443e11340af328092c9", "SimplePT LFM3 learner precision kernels, https://github.com/lms21a/simple-pt/commit/7145e1ec5117a56914fcaf1466749720b8de6e68", "Halo Liger family integration at base_commit", "Liger Kernel 0.8.4 fused linear cross-entropy via SimplePT packed_sft_loss_liger_fused", "Liger Kernel 0.7.0, liger_kernel.ops.rope (paired Q/K layout used by SimplePT)"]
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to

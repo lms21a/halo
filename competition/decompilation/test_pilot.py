@@ -1,16 +1,21 @@
 """Regression checks for the complete assembly-to-C grading path."""
 
 import csv
+import hashlib
 import io
 import json
+import re
+import subprocess
 import tempfile
 import unittest
 from argparse import Namespace
+from collections import Counter
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from corpus import items
-from curriculum import SKILLS, STAGES, TOPICS, topic
+from corpus import cases, items
+from curriculum import SKILLS, TOPICS, topic
+from optimized import VARIANTS, compile_variant
 from pilot import LEVELS, build_prompt, extract_first_c_block, load_answers, run, suite_items
 
 
@@ -21,12 +26,12 @@ class PilotTest(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.answers = self.folder / "answers.jsonl"
 
-    def rows(self, sources, corpus=None):
+    def rows(self, sources, corpus=None, levels=LEVELS):
         rows = []
         for item in items() if corpus is None else corpus:
             if item.id not in sources:
                 continue
-            for level in LEVELS:
+            for level in levels:
                 row, _ = build_prompt(item, level, self.folder)
                 rows.append({"id": row["id"], "prompt_sha256": row["prompt_sha256"], "answer": sources[item.id]})
         return rows
@@ -78,7 +83,7 @@ class PilotTest(unittest.TestCase):
         self.assertEqual({i.id for i in corpus}, expected_ids)
         for attr in ("id", "source", "name"):
             self.assertEqual(len({getattr(i, attr) for i in corpus}), 100, attr)
-        self.assertEqual({i.stage for i in corpus}, set(STAGES))
+        self.assertEqual({i.stage for i in corpus}, {1, 2, 3, 4})
         self.assertEqual({topic(i) for i in corpus}, set(TOPICS))
         self.assertEqual({s for i in corpus for s in i.skills}, set(SKILLS))
         for item in corpus:
@@ -89,6 +94,54 @@ class PilotTest(unittest.TestCase):
         report = self.grade(rows, "expansion")
         self.assertEqual(report["outcomes"], {"passed": 104}, report["results"])
         self.assertEqual(report["both_levels"], {"passed": 52, "total": 52})
+
+    def test_heldout_split_and_cross_compiler_gold(self):
+        held = suite_items("heldout")
+        dev = suite_items("curriculum")
+        self.assertEqual([i.id for i in held], [f"t{n:02}" for n in range(1, 81)])
+        self.assertEqual(Counter(i.stage for i in held), {1: 3, 2: 7, 3: 14, 4: 27, 5: 29})
+        self.assertEqual(len({i.name for i in held + dev}), 180)
+        normalized = {" ".join(re.findall(r"\w+|[^\w\s]", i.body)) for i in held + dev}
+        self.assertEqual(len(normalized), 180)
+        for i in held:
+            self.assertIn(topic(i), TOPICS)
+            self.assertTrue(2 <= len(set(i.skills)) == len(i.skills) <= 4 and set(i.skills) <= set(SKILLS), i.id)
+            self.assertTrue(i.boundaries, i.id)
+        frozen = json.loads(
+            (Path(__file__).resolve().parents[1] / "artifacts/decompilation/heldout-v1-freeze.json").read_text()
+        )
+        for i in held:
+            record = frozen["items"][i.id]
+            self.assertEqual(hashlib.sha256(i.source.encode()).hexdigest(), record["source_sha256"])
+            inputs = [(x, y, p.hex()) for x, y, p in cases(i, frozen["case_seed"])]
+            self.assertEqual(
+                hashlib.sha256(json.dumps(inputs, separators=(",", ":")).encode()).hexdigest(), record["case_sha256"]
+            )
+        rows = self.rows({i.id: i.source for i in held}, held, VARIANTS)
+        report = self.grade(rows, "heldout")
+        self.assertEqual(report["outcomes"], {"passed": 320}, report["results"])
+        self.assertEqual(report["all_variants"], {"passed": 80, "total": 80})
+
+    def test_local_constants_and_external_relocations(self):
+        src = "int f(unsigned x){static const unsigned char k[5]={7,13,27,91,3}; return k[x%5];}"
+        for variant in ("gcc-O3", "clang-O2"):
+            assembly, _ = compile_variant(src, variant, self.folder)
+            self.assertIn("070d1b5b", assembly)
+            self.assertNotIn(
+                "R_X86_64_", subprocess.check_output(["objdump", "-r", self.folder / "reference.o"], text=True)
+            )
+            with self.assertRaisesRegex(ValueError, "undefined symbols"):
+                compile_variant("extern int helper(int); int f(int x){return helper(x);}", variant, self.folder)
+
+    def test_compiler_pair_denominators(self):
+        item = suite_items("heldout")[0]
+        rows = self.rows({item.id: item.source}, [item], VARIANTS[:2])
+        report = self.grade(rows, "heldout", stage=item.stage, family=topic(item))
+        count = report["both_levels"]["total"]
+        self.assertEqual(report["both_levels"], {"passed": 1, "total": count})
+        self.assertEqual(report["gcc_optimized_pair"], {"passed": 0, "total": count})
+        self.assertEqual(report["all_variants"], {"passed": 0, "total": count})
+        self.assertEqual(report["by_curriculum"]["stage"][str(item.stage)]["both_passed"], 1)
 
     def test_filtered_catalog_and_score_replay(self):
         inventory = suite_items("curriculum")

@@ -8,6 +8,7 @@ STAGES = {
     2: "Scans and transforms",
     3: "Interacting rules",
     4: "Composed algorithms",
+    5: "Multi-pass reconstruction and selection",
 }
 TOPICS = (
     "representation",
@@ -76,7 +77,7 @@ def write_catalog(file, items):
     writer = csv.writer(file, lineterminator="\n")
     writer.writerow(("id", "name", "stage", "stage_name", "topic", "skills", "abi", "source_suite"))
     for item in items:
-        origin = {"f": "pilot", "h": "hard", "q": "expansion"}[item.id[0]]
+        origin = {"f": "pilot", "h": "hard", "q": "expansion", "t": "heldout"}[item.id[0]]
         writer.writerow(
             (item.id, item.name, item.stage, STAGES[item.stage], topic(item), " ".join(item.skills), item.kind, origin)
         )
@@ -98,7 +99,9 @@ def grouped_scores(items, results, levels):
             breakdown[dimension][label] = {
                 "questions": len(members),
                 "answered_variants": sum(status != "missing" for pair in pairs for status in pair),
-                "both_passed": sum(all(s == "passed" for s in pair) for pair in pairs),
+                "both_passed": sum(
+                    all(outcomes[f"{item.id}-{v}"] == "passed" for v in levels[:2]) for item in members
+                ),
                 "passed_by_level": {
                     level: sum(pair[n] == "passed" for pair in pairs) for n, level in enumerate(levels)
                 },

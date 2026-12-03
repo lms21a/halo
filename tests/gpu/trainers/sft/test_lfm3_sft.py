@@ -179,6 +179,7 @@ def run(ctx):
     trained, info = AutoModelForCausalLM.from_pretrained(
         checkpoint, local_files_only=True, trust_remote_code=True, output_loading_info=True
     )
+    convolution_updated = not torch.equal(initial_conv, trained.model.layers[0].conv.conv.weight)
     _check_fused_loss(trained)
     _check_packed_conv(trained)
     _check_attention_checkpoint(trained)
@@ -191,7 +192,7 @@ def run(ctx):
             "loss_fell_on_repeated_row": len(steps) == 3 and 0 < steps[-1]["loss"] < steps[0]["loss"],
             "release_convolution_exported": (checkpoint / "lfm3_conv.py").is_file(),
             "export_loaded_every_weight": not loading_problems(info),
-            "trained_convolution_reloaded": not torch.equal(initial_conv, trained.model.layers[0].conv.conv.weight),
+            "trained_convolution_reloaded": convolution_updated,
         }
     }
 

@@ -1,0 +1,1202 @@
+{
+  "model": "thinkingmachines/inkling-2-mini",
+  "suite": "hard",
+  "case_seed": 42,
+  "temperature": 1.0,
+  "answers_per_prompt": 1,
+  "prompt_sha256": "53930a027d0bc7b9eafa1d13b4281699f29089a39065455b38c37a252b830c7f",
+  "grader_commit": "f1608aaaf50398fef4b5c4a7b7ff90050f0d36d6",
+  "previous": {
+    "max_tokens": 16384,
+    "calls": 48,
+    "answers_sha256": "981087d55603c5f99c342903d985eb3b2f4ca022bd41a3128ac7d3395e2f41d1",
+    "finish_reasons": {
+      "stop": 3,
+      "length": 45
+    },
+    "visible_answers": 4,
+    "cost_usd": 0.17647345125,
+    "mean_cost_usd": 0.003676530234375,
+    "input_tokens": 77467,
+    "completion_tokens": 763487,
+    "median_completion_tokens": 16384.0,
+    "reasoning_tokens": 511686,
+    "providers": {
+      "PrimeIntellect": 43,
+      "Darkbloom": 5
+    },
+    "grader": {
+      "original": {
+        "both_levels": {
+          "passed": 0,
+          "total": 24
+        },
+        "by_level": {
+          "O0": {
+            "passed": 3,
+            "total": 24
+          },
+          "O2": {
+            "passed": 0,
+            "total": 24
+          }
+        },
+        "outcomes": {
+          "passed": 3,
+          "compile_error": 45
+        }
+      },
+      "first_c_block": {
+        "both_levels": {
+          "passed": 0,
+          "total": 24
+        },
+        "by_level": {
+          "O0": {
+            "passed": 3,
+            "total": 24
+          },
+          "O2": {
+            "passed": 0,
+            "total": 24
+          }
+        },
+        "outcomes": {
+          "passed": 3,
+          "compile_error": 45
+        }
+      }
+    },
+    "items": {
+      "h01-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00276294,
+        "input_tokens": 1541,
+        "completion_tokens": 11127,
+        "reasoning_tokens": 7131
+      },
+      "h01-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00397836,
+        "input_tokens": 770,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10435
+      },
+      "h02-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00195522,
+        "input_tokens": 1407,
+        "completion_tokens": 7795,
+        "reasoning_tokens": 4756
+      },
+      "h02-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": true,
+        "cost_usd": 0.00398796,
+        "input_tokens": 930,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10644
+      },
+      "h03-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00183972,
+        "input_tokens": 1522,
+        "completion_tokens": 7285,
+        "reasoning_tokens": 4160
+      },
+      "h03-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00398718,
+        "input_tokens": 917,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10291
+      },
+      "h04-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00403152,
+        "input_tokens": 1656,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10984
+      },
+      "h04-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400008,
+        "input_tokens": 1132,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10951
+      },
+      "h05-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "Darkbloom",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0018087825,
+        "input_tokens": 3370,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 16381
+      },
+      "h05-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00402534,
+        "input_tokens": 1553,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10060
+      },
+      "h06-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00402294,
+        "input_tokens": 1513,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10258
+      },
+      "h06-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00399108,
+        "input_tokens": 982,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10179
+      },
+      "h07-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00404844,
+        "input_tokens": 1938,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10877
+      },
+      "h07-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0039981,
+        "input_tokens": 1099,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10564
+      },
+      "h08-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00402948,
+        "input_tokens": 1622,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10329
+      },
+      "h08-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0039813,
+        "input_tokens": 819,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10348
+      },
+      "h09-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "Darkbloom",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0017752875,
+        "input_tokens": 2094,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 16381
+      },
+      "h09-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00403242,
+        "input_tokens": 1671,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10096
+      },
+      "h10-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0040389,
+        "input_tokens": 1779,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10369
+      },
+      "h10-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400728,
+        "input_tokens": 1252,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10953
+      },
+      "h11-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "Darkbloom",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00177205875,
+        "input_tokens": 1971,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 16381
+      },
+      "h11-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400344,
+        "input_tokens": 1188,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10377
+      },
+      "h12-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00407412,
+        "input_tokens": 2366,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9024
+      },
+      "h12-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00401922,
+        "input_tokens": 1451,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10186
+      },
+      "h13-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "Darkbloom",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.001767675,
+        "input_tokens": 1804,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 16382
+      },
+      "h13-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400896,
+        "input_tokens": 1280,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9594
+      },
+      "h14-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00404364,
+        "input_tokens": 1858,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 11355
+      },
+      "h14-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400248,
+        "input_tokens": 1172,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9660
+      },
+      "h15-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00405156,
+        "input_tokens": 1990,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10841
+      },
+      "h15-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0040005,
+        "input_tokens": 1139,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10607
+      },
+      "h16-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00405444,
+        "input_tokens": 2038,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10273
+      },
+      "h16-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "Darkbloom",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0017517675,
+        "input_tokens": 1198,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 16382
+      },
+      "h17-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00406224,
+        "input_tokens": 2168,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10608
+      },
+      "h17-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00401676,
+        "input_tokens": 1410,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10201
+      },
+      "h18-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00404826,
+        "input_tokens": 1935,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10511
+      },
+      "h18-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00401592,
+        "input_tokens": 1396,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9537
+      },
+      "h19-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00404616,
+        "input_tokens": 1900,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10327
+      },
+      "h19-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00401268,
+        "input_tokens": 1342,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10094
+      },
+      "h20-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00404112,
+        "input_tokens": 1816,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9480
+      },
+      "h20-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0039969,
+        "input_tokens": 1079,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10484
+      },
+      "h21-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00406626,
+        "input_tokens": 2235,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10756
+      },
+      "h21-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400056,
+        "input_tokens": 1140,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10631
+      },
+      "h22-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00402876,
+        "input_tokens": 1610,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10731
+      },
+      "h22-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00400002,
+        "input_tokens": 1131,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10875
+      },
+      "h23-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00405852,
+        "input_tokens": 2106,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 10746
+      },
+      "h23-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00402054,
+        "input_tokens": 1473,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9940
+      },
+      "h24-O0": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00413418,
+        "input_tokens": 3367,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9624
+      },
+      "h24-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.00407238,
+        "input_tokens": 2337,
+        "completion_tokens": 16384,
+        "reasoning_tokens": 9932
+      }
+    }
+  },
+  "rerun": {
+    "max_tokens": 65536,
+    "calls": 48,
+    "answers_sha256": "f9a5253b88973760bffec9a6314d767b76c45c15fbe88cc81d51ada10e905787",
+    "finish_reasons": {
+      "stop": 45,
+      "length": 3
+    },
+    "visible_answers": 46,
+    "cost_usd": 0.45663828,
+    "mean_cost_usd": 0.0095132975,
+    "input_tokens": 77467,
+    "completion_tokens": 1790817,
+    "median_completion_tokens": 35377.5,
+    "reasoning_tokens": 1162856,
+    "providers": {
+      "PrimeIntellect": 48
+    },
+    "grader": {
+      "original": {
+        "both_levels": {
+          "passed": 9,
+          "total": 24
+        },
+        "by_level": {
+          "O0": {
+            "passed": 18,
+            "total": 24
+          },
+          "O2": {
+            "passed": 11,
+            "total": 24
+          }
+        },
+        "outcomes": {
+          "passed": 29,
+          "runtime_error": 1,
+          "wrong_output": 15,
+          "compile_error": 3
+        }
+      },
+      "first_c_block": {
+        "both_levels": {
+          "passed": 9,
+          "total": 24
+        },
+        "by_level": {
+          "O0": {
+            "passed": 18,
+            "total": 24
+          },
+          "O2": {
+            "passed": 11,
+            "total": 24
+          }
+        },
+        "outcomes": {
+          "passed": 29,
+          "runtime_error": 1,
+          "wrong_output": 15,
+          "compile_error": 3
+        }
+      }
+    },
+    "items": {
+      "h01-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00362502,
+        "input_tokens": 1541,
+        "completion_tokens": 14719,
+        "reasoning_tokens": 8968
+      },
+      "h01-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00584196,
+        "input_tokens": 770,
+        "completion_tokens": 24149,
+        "reasoning_tokens": 15034
+      },
+      "h02-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00234714,
+        "input_tokens": 1407,
+        "completion_tokens": 9428,
+        "reasoning_tokens": 6082
+      },
+      "h02-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00451836,
+        "input_tokens": 930,
+        "completion_tokens": 18594,
+        "reasoning_tokens": 12536
+      },
+      "h03-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00253764,
+        "input_tokens": 1522,
+        "completion_tokens": 10193,
+        "reasoning_tokens": 5931
+      },
+      "h03-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00822054,
+        "input_tokens": 917,
+        "completion_tokens": 34023,
+        "reasoning_tokens": 21862
+      },
+      "h04-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0061692,
+        "input_tokens": 1656,
+        "completion_tokens": 25291,
+        "reasoning_tokens": 16942
+      },
+      "h04-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0083136,
+        "input_tokens": 1132,
+        "completion_tokens": 34357,
+        "reasoning_tokens": 23166
+      },
+      "h05-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00990564,
+        "input_tokens": 3370,
+        "completion_tokens": 40431,
+        "reasoning_tokens": 22929
+      },
+      "h05-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01330326,
+        "input_tokens": 1553,
+        "completion_tokens": 55042,
+        "reasoning_tokens": 35890
+      },
+      "h06-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00411198,
+        "input_tokens": 1513,
+        "completion_tokens": 16755,
+        "reasoning_tokens": 10624
+      },
+      "h06-O2": {
+        "original": "runtime_error",
+        "first_c_block": "runtime_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01167756,
+        "input_tokens": 982,
+        "completion_tokens": 48411,
+        "reasoning_tokens": 31145
+      },
+      "h07-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00548244,
+        "input_tokens": 1938,
+        "completion_tokens": 22359,
+        "reasoning_tokens": 14919
+      },
+      "h07-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0134397,
+        "input_tokens": 1099,
+        "completion_tokens": 55724,
+        "reasoning_tokens": 37045
+      },
+      "h08-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00649764,
+        "input_tokens": 1622,
+        "completion_tokens": 26668,
+        "reasoning_tokens": 16913
+      },
+      "h08-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00878466,
+        "input_tokens": 819,
+        "completion_tokens": 36398,
+        "reasoning_tokens": 22003
+      },
+      "h09-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01411956,
+        "input_tokens": 2094,
+        "completion_tokens": 58308,
+        "reasoning_tokens": 35696
+      },
+      "h09-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": true,
+        "cost_usd": 0.0158289,
+        "input_tokens": 1671,
+        "completion_tokens": 65536,
+        "reasoning_tokens": 43225
+      },
+      "h10-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00656538,
+        "input_tokens": 1779,
+        "completion_tokens": 26911,
+        "reasoning_tokens": 16817
+      },
+      "h10-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00903072,
+        "input_tokens": 1252,
+        "completion_tokens": 37315,
+        "reasoning_tokens": 22812
+      },
+      "h11-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0113145,
+        "input_tokens": 1971,
+        "completion_tokens": 46651,
+        "reasoning_tokens": 27241
+      },
+      "h11-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00898176,
+        "input_tokens": 1188,
+        "completion_tokens": 37127,
+        "reasoning_tokens": 23584
+      },
+      "h12-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00673812,
+        "input_tokens": 2366,
+        "completion_tokens": 27484,
+        "reasoning_tokens": 16968
+      },
+      "h12-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.0158157,
+        "input_tokens": 1451,
+        "completion_tokens": 65536,
+        "reasoning_tokens": 40737
+      },
+      "h13-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00680616,
+        "input_tokens": 1804,
+        "completion_tokens": 27908,
+        "reasoning_tokens": 18607
+      },
+      "h13-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01410048,
+        "input_tokens": 1280,
+        "completion_tokens": 58432,
+        "reasoning_tokens": 35168
+      },
+      "h14-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00950148,
+        "input_tokens": 1858,
+        "completion_tokens": 39125,
+        "reasoning_tokens": 25631
+      },
+      "h14-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00718032,
+        "input_tokens": 1172,
+        "completion_tokens": 29625,
+        "reasoning_tokens": 19061
+      },
+      "h15-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0074058,
+        "input_tokens": 1990,
+        "completion_tokens": 30360,
+        "reasoning_tokens": 19916
+      },
+      "h15-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00987546,
+        "input_tokens": 1139,
+        "completion_tokens": 40863,
+        "reasoning_tokens": 25805
+      },
+      "h16-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00701076,
+        "input_tokens": 2038,
+        "completion_tokens": 28702,
+        "reasoning_tokens": 18527
+      },
+      "h16-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00671028,
+        "input_tokens": 1198,
+        "completion_tokens": 27660,
+        "reasoning_tokens": 18744
+      },
+      "h17-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0096096,
+        "input_tokens": 2168,
+        "completion_tokens": 39498,
+        "reasoning_tokens": 23141
+      },
+      "h17-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0369903,
+        "input_tokens": 1410,
+        "completion_tokens": 61298,
+        "reasoning_tokens": 60204
+      },
+      "h18-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00560826,
+        "input_tokens": 1935,
+        "completion_tokens": 22884,
+        "reasoning_tokens": 14303
+      },
+      "h18-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.012822,
+        "input_tokens": 1396,
+        "completion_tokens": 53076,
+        "reasoning_tokens": 30642
+      },
+      "h19-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.0073308,
+        "input_tokens": 1900,
+        "completion_tokens": 30070,
+        "reasoning_tokens": 19504
+      },
+      "h19-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01226892,
+        "input_tokens": 1342,
+        "completion_tokens": 50785,
+        "reasoning_tokens": 31885
+      },
+      "h20-O0": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00678648,
+        "input_tokens": 1816,
+        "completion_tokens": 27823,
+        "reasoning_tokens": 17359
+      },
+      "h20-O2": {
+        "original": "wrong_output",
+        "first_c_block": "wrong_output",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00796818,
+        "input_tokens": 1079,
+        "completion_tokens": 32931,
+        "reasoning_tokens": 21318
+      },
+      "h21-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00613674,
+        "input_tokens": 2235,
+        "completion_tokens": 25011,
+        "reasoning_tokens": 16860
+      },
+      "h21-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01281096,
+        "input_tokens": 1140,
+        "completion_tokens": 53094,
+        "reasoning_tokens": 37113
+      },
+      "h22-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00655428,
+        "input_tokens": 1610,
+        "completion_tokens": 26907,
+        "reasoning_tokens": 17762
+      },
+      "h22-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.00880602,
+        "input_tokens": 1131,
+        "completion_tokens": 36409,
+        "reasoning_tokens": 23771
+      },
+      "h23-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.010221,
+        "input_tokens": 2106,
+        "completion_tokens": 42061,
+        "reasoning_tokens": 27400
+      },
+      "h23-O2": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01339782,
+        "input_tokens": 1473,
+        "completion_tokens": 55456,
+        "reasoning_tokens": 35726
+      },
+      "h24-O0": {
+        "original": "passed",
+        "first_c_block": "passed",
+        "provider": "PrimeIntellect",
+        "finish_reason": "stop",
+        "visible_answer": true,
+        "cost_usd": 0.01169634,
+        "input_tokens": 3367,
+        "completion_tokens": 47893,
+        "reasoning_tokens": 32001
+      },
+      "h24-O2": {
+        "original": "compile_error",
+        "first_c_block": "compile_error",
+        "provider": "PrimeIntellect",
+        "finish_reason": "length",
+        "visible_answer": false,
+        "cost_usd": 0.01586886,
+        "input_tokens": 2337,
+        "completion_tokens": 65536,
+        "reasoning_tokens": 43339
+      }
+    }
+  },
+  "paired_comparison": {
+    "previously_capped_now_stopped": 42,
+    "first_c_block_passed_among_previously_capped_now_stopped": 26,
+    "additional_cost_usd": 0.28016482875,
+    "cost_ratio": 2.58757493983107
+  }
+}

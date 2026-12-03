@@ -137,6 +137,16 @@ def _prepare(base, out, point, steps, documents, environment, attention=None, *,
     )
 
 
+def _head_recipe(config, fused_loss):
+    if not fused_loss:
+        return config
+    recipe = yaml.safe_load(config.read_text())
+    recipe["liger_kernel_config"]["fused_linear_cross_entropy"] = True
+    candidate = config.with_name("sft-head.yaml")
+    candidate.write_text(yaml.safe_dump(recipe, sort_keys=False))
+    return candidate
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -157,6 +167,8 @@ def main():
         default="compact-fp8",
         help="Candidate learner precision. Use bf16 for the existing BF16 MLP arithmetic.",
     )
+    parser.add_argument("--retain-mlp-layers", type=int, help="Number of candidate compact MLPs retaining gates.")
+    parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--steps", type=int, default=10)
@@ -165,6 +177,10 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
+    if args.retain_mlp_layers is not None and (
+        args.retain_mlp_layers < 0 or args.precision not in ("compact-fp8", "compact-block")
+    ):
+        parser.error("--retain-mlp-layers requires a nonnegative count and a compact precision mode")
     limit = args.report_loss_drift_pct
     if limit is not None and (not math.isfinite(limit) or limit < 0):
         parser.error("--report-loss-drift-pct must be a finite nonnegative percentage")
@@ -202,14 +218,19 @@ def main():
     config, model, data = _prepare(
         base, out, point, args.steps, args.documents, env, args.attention, deterministic=limit is not None
     )
+    configs = {"base": config, "head": _head_recipe(config, args.fused_loss)}
+    hashes = {side: file_sha256(path) for side, path in configs.items()}
     report = {
         "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
         "base_commit": baseline,
         "head": head,
         "model": model,
         "dataset": data,
-        "config_sha256": file_sha256(config),
+        "config_sha256": hashes["base"],
+        "head_config_sha256": hashes["head"],
+        "head_fused_loss": args.fused_loss,
         "head_precision": args.precision,
+        "head_retain_mlp_layers": args.retain_mlp_layers,
         "sequence_length": args.seq,
         "batch_size": args.batch,
         "steps": args.steps,
@@ -224,14 +245,16 @@ def main():
         (side, f"repeat-{repeat + 1}") for _, side, repeat in launch_plan([point], args.repeats)
     ]
     for side, name in plan:
-        if head_state(REPO) != head or file_sha256(config) != report["config_sha256"]:
-            raise ValueError("The checkout or shared recipe changed during the comparison.")
+        if head_state(REPO) != head or file_sha256(configs[side]) != hashes[side]:
+            raise ValueError("The checkout or training recipe changed during the comparison.")
         directory = out / f"{name}-{side}"
         directory.mkdir()
         recording = directory / "recording.json"
-        command = [sys.executable, RECORDER, TRAIN, str(config), f"--output_dir={directory / 'training'}"]
+        command = [sys.executable, RECORDER, TRAIN, str(configs[side]), f"--output_dir={directory / 'training'}"]
         if side == "head" and args.precision != "bf16":
             command.append(f"--lfm3_precision={args.precision}")
+            if args.retain_mlp_layers is not None:
+                command.append(f"--lfm3_retain_mlp_layers={args.retain_mlp_layers}")
         print(f"[lfm3] {name} {side}: {directory}", flush=True)
         status = run_launch(command, trees[side], {**env, "REF_OUT": str(recording)}, directory / "launch.log", 900)
         report["launches"].append(
@@ -239,11 +262,11 @@ def main():
         )
         report["elapsed_seconds"] = time.monotonic() - started
         _write(result_path, report)
-        if status != FITS and (name == "warmup" or status != DOES_NOT_FIT):
+        if status not in (FITS, DOES_NOT_FIT):
             raise RuntimeError(f"{name} {side} {status}. See {directory / 'launch.log'}")
         if status == FITS:
             record = json.loads(recording.read_text()) | {"launch_dir": str(directory)}
-            if problems := recording_problems(record, args.steps, args.seq * args.batch, report["config_sha256"]):
+            if problems := recording_problems(record, args.steps, args.seq * args.batch, hashes[side]):
                 raise ValueError(f"Unexpected {', '.join(problems)} in {recording}")
         else:
             record = None
@@ -273,7 +296,7 @@ def main():
         and result["head_fits"]
         and result["layouts_updates_environment_match"]
         and all(check["pass"] for check in result["checks"].values())
-        and file_sha256(config) == report["config_sha256"]
+        and all(file_sha256(path) == hashes[side] for side, path in configs.items())
         and head_state(REPO) == head
     )
     _write(result_path, report)

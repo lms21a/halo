@@ -447,7 +447,10 @@ def main():
         if sft_config.gradient_checkpointing or args.gradient_checkpointing_plan != "off":
             raise ValueError("lfm3_precision requires gradient checkpointing disabled")
         install_mlp_precision(
-            model, args.lfm3_precision, sft_config.max_length * sft_config.per_device_train_batch_size
+            model,
+            args.lfm3_precision,
+            sft_config.max_length * sft_config.per_device_train_batch_size,
+            retain_layers=args.lfm3_retain_mlp_layers,
         )
         logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
     processing_class = install_resolved_tokenizer(policy.processing_class, tokenizer)

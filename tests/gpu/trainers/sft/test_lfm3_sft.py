@@ -10,6 +10,9 @@ from datasets import Dataset, DatasetDict
 from huggingface_hub import snapshot_download
 from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
+from halo.model_loading.liger.cross_entropy import warm_lfm3_head_loss
+from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
+from halo.model_loading.liger.fused_modules import apply_fused_modules_to_model
 from tests.common.checkpoint_io import loading_problems
 from tests.common.entry_scripts import checkpoint_dir, launch_command, logged_steps, run_launch
 from tests.common.harness import gpu_test_main
@@ -41,6 +44,35 @@ def _build_tiny_checkpoint(recipe: dict, target: Path) -> torch.Tensor:
     model.save_pretrained(target)
     AutoTokenizer.from_pretrained(snapshot).save_pretrained(target)
     return model.model.layers[0].conv.conv.weight.detach().clone()
+
+
+def _check_fused_loss(model):
+    model = model.to(device="cuda", dtype=torch.bfloat16)
+    ids = torch.arange(1, 33, device="cuda").view(1, -1)
+    labels = ids.clone()
+    labels[:, ::5] = -100
+    weight = model.lm_head.weight
+    # The trainer can normalize over multiple microbatches.
+    count = 2 * labels[:, 1:].ne(-100).sum()
+    model.train()
+    original = model(ids, labels=labels, num_items_in_batch=count, use_cache=False)
+    (expected_grad,) = torch.autograd.grad(original.loss, weight)
+    model.eval()
+    with torch.no_grad():
+        (expected_logits,) = model(ids, return_dict=False, logits_to_keep=2, use_cache=False)
+    spec = next(item for item in LIGER_FAMILY_SPECS if "lfm3" in item.model_types)
+    apply_fused_modules_to_model(model, spec, {"fused_linear_cross_entropy": True})
+    warm_lfm3_head_loss(model)
+    assert all(p.grad is None for p in model.parameters())
+    with torch.no_grad():
+        (actual_logits,) = model(ids, return_dict=False, logits_to_keep=2, use_cache=False)
+    torch.testing.assert_close(actual_logits, expected_logits, rtol=0, atol=0)
+    model.train()
+    scored = model(ids, labels=labels, num_items_in_batch=count, use_cache=False, return_token_accuracy=True)
+    assert scored.logits is None and scored.token_accuracy is not None
+    torch.testing.assert_close(scored.loss.float(), original.loss.float(), rtol=0.005, atol=1e-5)
+    (grad,) = torch.autograd.grad(scored.loss, weight)
+    assert (grad.float() - expected_grad.float()).norm() <= 0.03 * expected_grad.float().norm()
 
 
 @gpu_test_main(exact_world_size=1, prefix="lfm3_sft", partial_state=False, process_group=False)
@@ -86,6 +118,8 @@ def run(ctx):
         "eval_packing": False,
         "train_on_completions_only": False,
         "lfm3_precision": "compact-fp8",
+        "lfm3_retain_mlp_layers": 1,
+        "liger_kernel_config": {**recipe["liger_kernel_config"], "fused_linear_cross_entropy": True},
         "gradient_accumulation_steps": 1,
         "max_steps": 2,
         "save_strategy": "no",
@@ -103,8 +137,10 @@ def run(ctx):
     trained, info = AutoModelForCausalLM.from_pretrained(
         checkpoint, local_files_only=True, trust_remote_code=True, output_loading_info=True
     )
+    _check_fused_loss(trained)
     return {
         "checks": {
+            "fused_loss_mask_normalizer_and_grad": True,
             "trained_with_compact_precision": "Installed LFM3 learner precision mode compact-fp8" in precision.stdout,
             "applied_release_liger": "Liger Kernel applied to remote modeling module" in launch.stdout,
             "all_steps_finite": all(math.isfinite(step["loss"]) for step in steps),

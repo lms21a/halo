@@ -324,6 +324,7 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         rms_norm=("Lfm3RMSNorm",),
         rms_norm_kernel="native",
         glu_mlp=("Lfm3MLP",),
+        causal_lm=("Lfm3ForCausalLM",),
         rope=True,
         remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM", "Lfm3MLP"),
     ),

@@ -73,11 +73,11 @@ def _unpack_gate(saved):
     return expand_bf16(*saved)
 
 
-def _forward(mlp, mode, tokens, x):
+def _forward(mlp, mode, tokens, retain, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
     if mode in ("compact-fp8", "compact-block"):
-        return compact_swiglu(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight)
+        return compact_swiglu(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain)
     if mode == "int8-gates":
         gate, up = mlp.w1(x), mlp.w3(x)
         with torch.autograd.graph.saved_tensors_hooks(compress_bf16, _unpack_gate):
@@ -89,7 +89,7 @@ def _forward(mlp, mode, tokens, x):
     return out
 
 
-def install_mlp_precision(model, mode, tokens):
+def install_mlp_precision(model, mode, tokens, *, retain_layers=None):
     """Bind existing MLPs without replacing parameters, and warm each distinct training shape."""
     if mode not in MODES or model.config.model_type != "lfm3":
         raise ValueError(f"LFM3 MLP precision requires an LFM3 model and a mode in {MODES}")
@@ -99,7 +99,11 @@ def install_mlp_precision(model, mode, tokens):
     layers = model.model.layers
     if not len(layers):
         raise ValueError("LFM3 MLP precision requires decoder layers")
-    for layer in layers:
+    depth = len(layers)
+    if retain_layers is not None and (mode not in ("compact-fp8", "compact-block") or not 0 <= retain_layers <= depth):
+        raise ValueError(f"lfm3_retain_mlp_layers requires a compact precision mode and a count from 0 to {depth}")
+    count = depth if retain_layers is None else retain_layers
+    for index, layer in enumerate(layers):
         mlp = layer.feed_forward
         projections = (mlp.w1, mlp.w3, mlp.w2)
         if any(
@@ -118,8 +122,9 @@ def install_mlp_precision(model, mode, tokens):
         width, hidden = weight.shape
         if width % 128 or hidden % 16:
             raise ValueError("LFM3 MLP precision requires intermediate width divisible by 128 and hidden width by 16")
-        forward = partial(_forward, mlp, mode, tokens)
-        _warm_and_bind(mlp, forward, weight, projections, tokens, warmed)
+        retain = (index + 1) * count // depth != index * count // depth
+        forward = partial(_forward, mlp, mode, tokens, retain)
+        _warm_and_bind(mlp, forward, weight, projections, tokens, warmed, retain=retain)
         if mode == "compact-block":
             if hasattr(layer, "self_attn"):
                 operator = layer.self_attn
@@ -145,8 +150,8 @@ def install_mlp_precision(model, mode, tokens):
                 )
 
 
-def _warm_and_bind(module, forward, weight, projections, tokens, warmed):
-    shape = (len(projections), weight.device, *weight.shape)
+def _warm_and_bind(module, forward, weight, projections, tokens, warmed, *, retain=True):
+    shape = (len(projections), weight.device, *weight.shape, retain)
     if shape not in warmed:
         with torch.inference_mode(False), torch.enable_grad(), torch.cuda.device(weight.device):
             x = weight.new_zeros((1, tokens, weight.size(1)), requires_grad=True)

@@ -8,7 +8,7 @@ python scripts/training/sft.py examples/sft/lfm3/lfm3-1.7b-ultrachat.yaml --outp
 
 Keep `trust_remote_code: true` and the pinned revision when training or comparing checkpoints. Liquid's implementation supports the release's width-seven convolution during training and applies partial rotary embeddings in the full-attention layers. [LiquidAI modeling code](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/1da06bec6a819da10b54c67e5c90972b46d81871/modeling_lfm3.py)
 
-The recipe uses the release's RMSNorm and loss. With `use_liger_kernel: true`, Halo fuses SiLU and the gate product between the three MLP projections on contiguous BF16 CUDA tensors. It rounds the SiLU result to BF16 before the product and rounds the incoming activation gradient before the SiLU derivative. Set `swiglu: false` in `liger_kernel_config` to use the release MLP.
+The recipe uses the release's RMSNorm and loss. Set `fused_linear_cross_entropy: true` in `liger_kernel_config` to score labeled training batches directly from the hidden states and output weights. Liger shifts the labels, ignores masked tokens and supports the trainer's token-count normalization. Generation still projects the requested logits. With `use_liger_kernel: true`, Halo fuses SiLU and the gate product between the three MLP projections on contiguous BF16 CUDA tensors. It rounds the SiLU result to BF16 before the product and rounds the incoming activation gradient before the SiLU derivative. Set `swiglu: false` in `liger_kernel_config` to use the release MLP.
 
 Halo rotates BF16 query and key heads in one kernel. It reads the supplied cosine and sine tables, including the identity tail on full-attention layers. The pinned release computes the rotation in FP32 and rounds each gradient contribution before adding them. Set `rope: false` in `liger_kernel_config` to use the release rotary. [Liger coverage](../optimization/liger-kernels.md)
 
@@ -38,3 +38,7 @@ The development comparison selects `compact-fp8` for the candidate. Use `--preci
 The `compact-block` mode also applies tensor-scaled E4M3 backward products to the attention and short-convolution linear projections. Attention, rotary, normalization and convolution still use their configured implementations.
 
 For example, add `--precision compact-fp8 --steps 20` to the comparison command above. The SFT argument is `--lfm3_precision=compact-fp8`. Each mode warms its forward and backward kernels at load for a fixed token count per batch. Use full-parameter BF16 training on one SM89 or newer NVIDIA GPU with full packed batches and gradient checkpointing disabled. [MLP implementation](../../halo/kernels/lfm3/mlp_precision.py)
+
+For selective MLP recomputation, pass `--retain-mlp-layers N` to the comparison or set `lfm3_retain_mlp_layers: N` in the SFT recipe. In either compact mode, Halo spaces the N retained gate pairs across the decoder. Other MLPs save their BF16 input and rebuild the two projections and their quantized operands during backward. Zero recomputes every gate pair. Omitting the setting retains all pairs.
+
+Pass `--fused-loss` to the comparison to enable fused linear cross-entropy on the candidate. The driver records both recipe hashes because the base revision has no LFM3 Liger applier.

@@ -151,6 +151,7 @@ _EXPECTED = {
     },
     "SFTScriptArguments": {
         "lfm3_precision": "None",
+        "lfm3_retain_mlp_layers": "None",
         "freeze_vision_tower": "False",
         "max_pixels": "None",
         "min_pixels": "None",

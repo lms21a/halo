@@ -1,5 +1,6 @@
 """The custom LFM3 point requires one fully packed batch and one logged loss per optimizer step."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -109,7 +110,38 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
     assert recipe["use_liger_kernel"] and recipe["liger_kernel_config"] == {"cross_entropy": False, "rms_norm": False}
     assert recipe["attn_implementation"] == (attention or "sdpa")
     assert recipe.get("full_determinism", False) is deterministic
+    assert compare._head_recipe(path, False) == path
+    candidate = yaml.safe_load(compare._head_recipe(path, True).read_text())
+    assert candidate["liger_kernel_config"].pop("fused_linear_cross_entropy") is True
+    assert candidate == yaml.safe_load(path.read_text()) == recipe
     assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
+
+
+def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_path):
+    out = tmp_path / "results"
+    config = tmp_path / "sft.yaml"
+    config.write_text("{}")
+    monkeypatch.setattr(sys, "argv", ["compare", "--out", str(out)])
+    monkeypatch.setattr(compare.torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(compare, "ensure_git_trusts_checkout", lambda repo: None)
+    monkeypatch.setattr(compare, "resolve_commit", lambda *args: "base")
+    monkeypatch.setattr(compare, "head_state", lambda repo: "head")
+    monkeypatch.setattr(compare, "create_base_tree", lambda *args: tmp_path)
+    monkeypatch.setattr(compare, "verify_reference_kit", lambda *args: None)
+    monkeypatch.setattr(compare, "_prepare", lambda *args, **kwargs: (config, {}, {}))
+    monkeypatch.setattr(compare, "run_launch", lambda *args: compare.DOES_NOT_FIT)
+
+    assert compare.main() == 1
+    report = json.loads((out / "comparison.json").read_text())
+    assert not report["complete_and_comparable"]
+    assert not report["point"]["base_fits"] and not report["point"]["head_fits"]
+    for side in ("base", "head"):
+        assert [r["stage"] for r in report["launches"] if r["side"] == side] == [
+            "warmup",
+            "repeat-1",
+            "repeat-2",
+            "repeat-3",
+        ]
 
 
 if __name__ == "__main__":

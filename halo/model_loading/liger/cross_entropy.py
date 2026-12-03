@@ -157,6 +157,29 @@ def _fused_causal_lm_loss(
     return loss, token_accuracy
 
 
+def warm_lfm3_head_loss(model: nn.Module) -> None:
+    """Warm LFM3's fused CE and backward scale at the loaded head width without accumulating parameter gradients."""
+    if type(model).__name__ != "Lfm3ForCausalLM" or model.forward.__module__ != __name__:
+        return
+    weight = model.lm_head.weight.detach()
+    if not weight.is_cuda:
+        return
+    hidden = weight.new_zeros((1, 16, weight.shape[1]), requires_grad=True)
+    labels = torch.zeros((1, 16), dtype=torch.long, device=weight.device)
+    for count in (None, 15):
+        for accuracy in (False, True):
+            result = LigerForCausalLMLoss(
+                hidden_states=hidden,
+                lm_head_weight=weight,
+                hidden_size=weight.shape[1],
+                labels=labels,
+                num_items_in_batch=count,
+                return_token_accuracy=accuracy,
+            )
+            loss = result.loss if accuracy else result
+            torch.autograd.grad(loss, hidden, grad_outputs=loss.new_tensor(0.5))
+
+
 def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool = False) -> Callable:
     """A fused-loss ``forward`` applying the family's head transform. A logit scale folds onto the hidden states
     (``(s·h) @ Wᵀ == s·(h @ Wᵀ)``), bit-exact in bf16 for power-of-two scales; a softcap or vocabulary cut is refused.
@@ -189,6 +212,8 @@ def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool =
         if router_logits_flag is not None:
             kwargs["output_router_logits"] = router_logits_flag
 
+        if getattr(self.config, "return_dict", True) is False:
+            kwargs.setdefault("return_dict", True)  # The LM reads its backbone output by name.
         cache_name = resolve_cache_name(self.model.forward)
         outputs = self.model(
             input_ids=input_ids,

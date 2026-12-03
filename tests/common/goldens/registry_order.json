@@ -844,7 +844,9 @@
    "glu_mlp": [
     "Lfm3MLP"
    ],
-   "causal_lm": [],
+   "causal_lm": [
+    "Lfm3ForCausalLM"
+   ],
    "fp32_logits": false,
    "router_aux_loss_in_head": false,
    "rope": true,

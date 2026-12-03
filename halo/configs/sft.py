@@ -327,6 +327,9 @@ class SFTScriptArguments(
 ):
     PROJECT_NAME: ClassVar[str] = "sft-tuning"
 
+    lfm3_retain_mlp_layers: int | None = field(
+        default=None, metadata={"help": "Number of compact LFM3 MLPs that save their gates for backward."}
+    )
     lfm3_precision: str | None = field(
         default=None,
         metadata={"help": "Experimental SimplePT learner precision mode for fixed-size LFM3 packs on one GPU."},
@@ -344,6 +347,8 @@ class SFTScriptArguments(
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
+        if self.lfm3_retain_mlp_layers is not None and self.lfm3_precision not in ("compact-fp8", "compact-block"):
+            raise ValueError("lfm3_retain_mlp_layers requires compact-fp8 or compact-block")
         if self.token_sources is None:
             return
         if self.train_on_completions_only:

@@ -1,0 +1,31 @@
+"""Check the measured token and sequence boundaries for one RTX PRO 6000."""
+
+import pytest
+
+from scripts.benchmarks.lfm3.rtx_pro_6000 import comparison_flags
+
+
+@pytest.mark.parametrize(
+    ("length", "batch", "precision", "checkpoint"),
+    [
+        (1024, 1, "bf16", False),
+        (1024, 14, "compact-fp8", False),
+        (2048, 1, "compact-fp8", False),
+        (16384, 1, "compact-fp8", False),
+        (32768, 1, "compact-fp8", True),
+    ],
+)
+def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
+    flags = comparison_flags(length, batch)
+    assert flags[flags.index("--precision") + 1] == precision
+    assert "--gated-conv" in flags
+    assert ("--checkpoint-attention" in flags) == checkpoint
+    if precision == "compact-fp8":
+        assert {"--fused-gate-up", "--fused-loss"} <= set(flags)
+        assert flags[flags.index("--loss-chunk-multiplier") + 1] == "16"
+
+
+@pytest.mark.parametrize(("length", "batch"), [(0, 1), (8192, -1)])
+def test_rtx_pro_6000_requires_positive_shape(length, batch):
+    with pytest.raises(ValueError, match="positive"):
+        comparison_flags(length, batch)

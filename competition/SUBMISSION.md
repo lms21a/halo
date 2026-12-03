@@ -17,7 +17,7 @@ Halo can serve the dense LFM3 policy during async GRPO, including tool turns, an
 
 ## Result
 
-GPU measurements are pending.
+GPU measurements against the December 3 competition baseline (`2e91de0e`) are pending.
 
 ## How to reproduce
 

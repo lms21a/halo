@@ -13,18 +13,16 @@ from datasets import load_from_disk
 from huggingface_hub import snapshot_download
 from huggingface_hub.constants import HF_HUB_CACHE
 
-from scripts.benchmarks.lfm3.workload import recording_problems
+from scripts.benchmarks.lfm3.workload import recording_problems, verify_reference_kit
 from scripts.benchmarks.reference.compare import launch_plan
 from scripts.benchmarks.reference.judging import MIN_REPEATS, compare_digests, judge_point
 from scripts.benchmarks.reference.launching import DOES_NOT_FIT, FITS, run_launch
 from scripts.benchmarks.reference.preparation import fetch_sample
 from scripts.benchmarks.reference.provenance import (
-    KIT_FILES,
     create_base_tree,
     ensure_git_trusts_checkout,
     file_sha256,
     head_state,
-    kit_fingerprint,
 )
 from scripts.benchmarks.reference.rows import Point
 from tests.common.equivalence.revisions import resolve_commit
@@ -158,8 +156,7 @@ def main():
     head = head_state(REPO)
     out.mkdir(parents=True)
     base = create_base_tree(REPO, baseline, out / "base")
-    if any(p["base"] is None or p["base"] != p["head"] for p in kit_fingerprint(REPO, base, KIT_FILES).values()):
-        raise ValueError("The comparison requires the same reference kit at base and head.")
+    verify_reference_kit(REPO, base)
     visible = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
     env = {
         "CUDA_VISIBLE_DEVICES": visible,

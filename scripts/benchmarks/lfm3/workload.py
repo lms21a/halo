@@ -1,4 +1,17 @@
-"""Check that the SFT recorder actually saw the requested single-GPU packed point."""
+"""Validate the reference kit and recorded workload for a single-GPU LFM3 comparison."""
+
+from pathlib import Path
+
+from scripts.benchmarks.reference.provenance import REQUIRED_KIT_FILES, kit_files, kit_fingerprint
+
+
+def verify_reference_kit(head: Path, base: Path) -> None:
+    """Require the baseline kit and identical contents for every kit file discovered in either tree."""
+    if missing := [name for name in REQUIRED_KIT_FILES if not (base / name).is_file()]:
+        raise ValueError(f"The baseline is missing required reference kit files: {', '.join(missing)}")
+    fingerprints = kit_fingerprint(head, base, kit_files(head, base))
+    if changed := [name for name, digests in fingerprints.items() if digests["head"] != digests["base"]]:
+        raise ValueError(f"The reference kit differs between base and head: {', '.join(changed)}")
 
 
 def recording_problems(record, steps, tokens_per_step, config_sha256):

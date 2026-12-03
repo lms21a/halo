@@ -66,6 +66,8 @@ def test_each_engine_pins_the_families_its_loader_cannot_take():
         "step3p7",
         "step3p5",
         "deepseek_v4",
+        "muse_spark",
+        "muse_spark_text",
     }
     assert set(VLLMWeightSyncClient.UNSERVABLE_MODEL_TYPES) == {
         "zaya",
@@ -74,6 +76,8 @@ def test_each_engine_pins_the_families_its_loader_cannot_take():
         "deepseek_v4",
         "bailing_hybrid",
         "bailing_moe_linear",
+        "muse_spark",
+        "muse_spark_text",
     }
 
 

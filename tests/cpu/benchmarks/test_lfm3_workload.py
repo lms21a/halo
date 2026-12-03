@@ -120,7 +120,7 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
 def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_path):
     out = tmp_path / "results"
     config = tmp_path / "sft.yaml"
-    config.write_text("{}")
+    config.write_text("liger_kernel_config: {}")
     monkeypatch.setattr(
         sys,
         "argv",
@@ -132,6 +132,9 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
             "bf16",
             "--gated-conv",
             "--checkpoint-attention",
+            "--fused-loss",
+            "--loss-chunk-multiplier",
+            "8",
             "--offload-gib",
             "2",
         ],
@@ -152,6 +155,7 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
     for side in ("base", "head"):
         for launch in (r for r in report["launches"] if r["side"] == side):
             for flag in (
+                "--lfm3_loss_chunk_multiplier=8",
                 "--lfm3_gated_conv=true",
                 "--lfm3_checkpoint_attention=true",
                 "--optim=offloaded_adamw",

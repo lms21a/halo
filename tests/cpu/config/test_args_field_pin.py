@@ -151,6 +151,7 @@ _EXPECTED = {
     },
     "SFTScriptArguments": {
         "lfm3_gated_conv": "False",
+        "lfm3_loss_chunk_multiplier": "None",
         "lfm3_checkpoint_attention": "False",
         "lfm3_precision": "None",
         "lfm3_retain_mlp_layers": "None",

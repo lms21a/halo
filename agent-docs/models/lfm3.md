@@ -55,6 +55,8 @@ This command measures the combined path at 4K with all MLP gate pairs retained.
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
 ```
 
+Add `--loss-chunk-multiplier 8` to a comparison using `--fused-loss`, or set `lfm3_loss_chunk_multiplier: 8` in an SFT recipe that enables fused linear cross-entropy. This scales Liger's temporary logits budget. At 4,096 packed tokens and batch size one on the pinned model, multipliers 1, 4 and 8 process 128, 256 and 512 tokens per vocabulary projection. Larger chunks use more GPU memory and accumulate the head weight gradient fewer times per step. Omitting the setting uses Liger's default.
+
 Pass `--offload-moments` to keep the candidate's AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
 
 The following command tests an 8K pack with FlashAttention 2, fused loss, recomputation in attention and every MLP, and host optimizer moments.

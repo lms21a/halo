@@ -180,6 +180,7 @@ def main():
     parser.add_argument(
         "--offload-gib", type=int, help="Maximum GiB of candidate AdamW moment pairs to place on the host."
     )
+    parser.add_argument("--loss-chunk-multiplier", type=int, help="Liger chunk budget multiplier with --fused-loss.")
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -189,6 +190,8 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
+    if args.loss_chunk_multiplier is not None and (not args.fused_loss or args.loss_chunk_multiplier < 1):
+        parser.error("--loss-chunk-multiplier requires --fused-loss and a positive integer")
     if args.offload_gib is not None:
         if args.offload_gib < 0:
             parser.error("--offload-gib must be nonnegative")
@@ -249,6 +252,7 @@ def main():
         "head_gated_conv": args.gated_conv,
         "head_checkpoint_attention": args.checkpoint_attention,
         "head_fused_loss": args.fused_loss,
+        "head_loss_chunk_multiplier": args.loss_chunk_multiplier,
         "head_precision": args.precision,
         "head_retain_mlp_layers": args.retain_mlp_layers,
         "sequence_length": args.seq,
@@ -279,6 +283,8 @@ def main():
             command.append("--optim=offloaded_adamw")
             if args.offload_gib is not None:
                 command.append(f"--optim_args=offload_gib={args.offload_gib}")
+        if side == "head" and args.loss_chunk_multiplier is not None:
+            command.append(f"--lfm3_loss_chunk_multiplier={args.loss_chunk_multiplier}")
         if side == "head" and args.gated_conv:
             command.append("--lfm3_gated_conv=true")
         if side == "head" and args.checkpoint_attention:

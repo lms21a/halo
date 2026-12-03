@@ -161,6 +161,7 @@ def run(ctx):
         "lfm3_gated_conv": True,
         "lfm3_checkpoint_attention": True,
         "lfm3_precision": "compact-fp8",
+        "lfm3_loss_chunk_multiplier": 8,
         "lfm3_retain_mlp_layers": 1,
         "liger_kernel_config": {**recipe["liger_kernel_config"], "fused_linear_cross_entropy": True},
         "gradient_accumulation_steps": 1,

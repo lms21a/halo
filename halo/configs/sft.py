@@ -327,6 +327,9 @@ class SFTScriptArguments(
 ):
     PROJECT_NAME: ClassVar[str] = "sft-tuning"
 
+    lfm3_loss_chunk_multiplier: int | None = field(
+        default=None, metadata={"help": "Liger transient-logits budget multiplier for the LFM3 fused loss."}
+    )
     lfm3_gated_conv: bool = field(
         default=False, metadata={"help": "Fuse packed LFM3 width-seven training convolutions."}
     )

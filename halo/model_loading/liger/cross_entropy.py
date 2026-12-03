@@ -4,12 +4,13 @@ toolkit causal-LM spec installs, and the fused head loss a caller scoring hidden
 from __future__ import annotations
 
 import functools
+import inspect
 from collections.abc import Callable
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from liger_kernel.transformers import LigerCrossEntropyLoss
+from liger_kernel.transformers import LigerCrossEntropyLoss, functional
 from liger_kernel.transformers.functional import liger_fused_linear_cross_entropy
 from liger_kernel.transformers.model.loss_utils import LigerForCausalLMLoss, unpack_cross_entropy_result
 from liger_kernel.transformers.model.output_classes import LigerMoeCausalLMOutputWithPast
@@ -144,6 +145,8 @@ def _fused_causal_lm_loss(
     fused_hidden_states = transform.scale_hidden(hidden_states)
     if transform.logit_scale is not None:
         fused_hidden_states = fused_hidden_states * transform.logit_scale
+    if (multiplier := getattr(model, "_halo_lfm3_loss_chunk_multiplier", None)) is not None:
+        kwargs["chunk_mem_const"] = multiplier
     result = LigerForCausalLMLoss(
         hidden_states=fused_hidden_states,
         lm_head_weight=model.lm_head.weight,
@@ -155,6 +158,21 @@ def _fused_causal_lm_loss(
     )
     loss, _, token_accuracy, _ = unpack_cross_entropy_result(result)
     return loss, token_accuracy
+
+
+def configure_lfm3_loss_chunks(model: nn.Module, multiplier: int) -> None:
+    """Select the Liger chunk budget on this model's fused loss."""
+    if type(model).__name__ != "Lfm3ForCausalLM" or model.forward.__module__ != __name__:
+        raise ValueError("lfm3_loss_chunk_multiplier requires LFM3 with fused_linear_cross_entropy enabled")
+    if type(multiplier) is not int or multiplier < 1:
+        raise ValueError("lfm3_loss_chunk_multiplier must be a positive integer")
+    if "chunk_mem_const" not in inspect.signature(
+        functional.liger_fused_linear_cross_entropy
+    ).parameters or not getattr(
+        functional.LigerFusedLinearCrossEntropyFunction, "supports_inner_impl_dispatch", False
+    ):
+        raise ValueError("lfm3_loss_chunk_multiplier requires a Liger fused loss backend supporting chunk_mem_const")
+    model._halo_lfm3_loss_chunk_multiplier = multiplier
 
 
 def warm_lfm3_head_loss(model: nn.Module) -> None:

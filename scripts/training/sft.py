@@ -66,6 +66,7 @@ from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
 from halo.kernels.lfm3.mlp_precision import install_mlp_precision
 from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
+from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks
 from halo.model_loading.parallel.loader import resolve_policy_attn_implementation
 from halo.model_loading.parallel.model_source import probe_checkpoint
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
@@ -443,6 +444,8 @@ def main():
     if is_vlm:
         mark_processor_rendered_rows(policy.tokenizer)
     tokenizer = apply_max_length(sft_config, args, model, policy.tokenizer)
+    if args.lfm3_loss_chunk_multiplier is not None:
+        configure_lfm3_loss_chunks(model, args.lfm3_loss_chunk_multiplier)
     if args.lfm3_precision is not None or args.lfm3_gated_conv or args.lfm3_checkpoint_attention:
         if parallelism_config.world_size != 1 or model_config.use_peft or not _packs_rows(sft_config, metadata):
             raise ValueError("LFM3 learner options require full-parameter SFT with fixed-size packed rows on one GPU")

@@ -52,3 +52,11 @@ This command measures the combined path at 4K with all MLP gate pairs retained.
 ```bash
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
 ```
+
+Pass `--offload-moments` to keep the candidate’s AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
+
+The following command tests an 8K pack with FlashAttention 2, fused loss, recomputation in attention and every MLP, and host optimizer moments.
+
+```bash
+python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-8k-offload --seq 8192 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss --retain-mlp-layers 0 --checkpoint-attention --offload-moments
+```

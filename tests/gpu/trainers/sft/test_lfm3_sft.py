@@ -157,6 +157,7 @@ def run(ctx):
         "packing_strategy": "wrapped",
         "eval_packing": False,
         "train_on_completions_only": False,
+        "optim": "offloaded_adamw",
         "lfm3_gated_conv": True,
         "lfm3_checkpoint_attention": True,
         "lfm3_precision": "compact-fp8",

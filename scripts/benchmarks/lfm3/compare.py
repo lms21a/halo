@@ -174,6 +174,9 @@ def main():
     parser.add_argument(
         "--checkpoint-attention", action="store_true", help="Recompute candidate attention during backward."
     )
+    parser.add_argument(
+        "--offload-moments", action="store_true", help="Store the candidate AdamW moments in host memory."
+    )
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -234,6 +237,7 @@ def main():
         "dataset": data,
         "config_sha256": hashes["base"],
         "head_config_sha256": hashes["head"],
+        "head_offload_moments": args.offload_moments,
         "head_gated_conv": args.gated_conv,
         "head_checkpoint_attention": args.checkpoint_attention,
         "head_fused_loss": args.fused_loss,
@@ -263,6 +267,8 @@ def main():
             command.append(f"--lfm3_precision={args.precision}")
             if args.retain_mlp_layers is not None:
                 command.append(f"--lfm3_retain_mlp_layers={args.retain_mlp_layers}")
+        if side == "head" and args.offload_moments:
+            command.append("--optim=offloaded_adamw")
         if side == "head" and args.gated_conv:
             command.append("--lfm3_gated_conv=true")
         if side == "head" and args.checkpoint_attention:

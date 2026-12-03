@@ -27,7 +27,7 @@ For another inference tool, export prompts with `python competition/decompilatio
 
 ## Scope
 
-The [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) records each base model's pass counts, per-prompt verdicts, truncations and cost. The [Inkling output-cap comparison](artifacts/decompilation/inkling-hard-64k.json) includes reasoning-token usage and paired execution results. These measurements cover the earlier suites. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Training and final model measurements are pending.
+The [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) records each base model's pass counts, per-prompt verdicts, truncations and cost. The [Inkling output-cap comparison](artifacts/decompilation/inkling-hard-64k.json) includes reasoning-token usage and paired execution results. The [Glimmer curriculum results](artifacts/decompilation/glimmer-curriculum-16k.json) cover the full development pool and give the cost of the expansion separately. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Training and final model measurements are pending.
 
 ## Acknowledgment
 

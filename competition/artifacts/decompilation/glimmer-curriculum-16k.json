@@ -1,0 +1,729 @@
+{
+  "model": "meta/muse-glimmer-30b",
+  "temperature": 1.0,
+  "max_tokens": 16384,
+  "case_seed": 42,
+  "eval_commit": "78e1a1f5ab45c7f24aa225d0b3f4ee1b648dab4e",
+  "prompts_sha256": "85b8caee87aa8e9ee9484b2df7c4091910d90242a18f6babe52d13538aa77865",
+  "collections": {
+    "pilot": {
+      "responses": 48,
+      "answers_sha256": "96d5dcf31517ee67221bf8db02f8e442a756e1a117b8e5c3fb9ccb3af390c3c6",
+      "cost_usd": "0.1207831100",
+      "prompt_tokens": 25684,
+      "completion_tokens": 91715,
+      "finish_reasons": {
+        "stop": 48
+      },
+      "providers": {
+        "DeepInfra": 31,
+        "Together": 10,
+        "ModelRun": 7
+      }
+    },
+    "hard": {
+      "responses": 48,
+      "answers_sha256": "40955df74d509591f94524e4f168944eeb827e16bf81a9ebe50b33d0e6c3d06e",
+      "cost_usd": "0.4472201600",
+      "prompt_tokens": 69085,
+      "completion_tokens": 339631,
+      "finish_reasons": {
+        "stop": 44,
+        "length": 4
+      },
+      "providers": {
+        "DeepInfra": 20,
+        "Together": 15,
+        "ModelRun": 13
+      }
+    },
+    "expansion": {
+      "responses": 104,
+      "answers_sha256": "247ac915343a3874a9e1b695681a35835341951a80e530f4660beb11bc6cf985",
+      "cost_usd": "0.5755744375",
+      "prompt_tokens": 94081,
+      "completion_tokens": 447015,
+      "finish_reasons": {
+        "stop": 101,
+        "length": 3
+      },
+      "providers": {
+        "DeepInfra": 53,
+        "Together": 20,
+        "ModelRun": 31
+      },
+      "cost_scope": "Sum of OpenRouter usage.cost for the 104 saved responses. A malformed response for q48-O0 supplied no usage record. Its successful retry is included."
+    }
+  },
+  "combined_answers_sha256": "8667f1acb59a5aec1601224f5cce08d6baa429c3d750afc3549bd875f0c1c4da",
+  "scoring": {
+    "complete-response": {
+      "outcomes": {
+        "compile_error": 86,
+        "passed": 83,
+        "wrong_output": 31
+      },
+      "by_level": {
+        "O0": {
+          "passed": 48,
+          "total": 100
+        },
+        "O2": {
+          "passed": 35,
+          "total": 100
+        }
+      },
+      "both_levels": {
+        "passed": 23,
+        "total": 100
+      },
+      "by_curriculum": {
+        "stage": {
+          "1": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 0,
+            "passed_by_level": {
+              "O0": 2,
+              "O2": 1
+            }
+          },
+          "2": {
+            "questions": 31,
+            "answered_variants": 62,
+            "both_passed": 6,
+            "passed_by_level": {
+              "O0": 11,
+              "O2": 12
+            }
+          },
+          "3": {
+            "questions": 31,
+            "answered_variants": 62,
+            "both_passed": 12,
+            "passed_by_level": {
+              "O0": 22,
+              "O2": 15
+            }
+          },
+          "4": {
+            "questions": 25,
+            "answered_variants": 50,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 7
+            }
+          }
+        },
+        "topic": {
+          "grids": {
+            "questions": 5,
+            "answered_variants": 10,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 2,
+              "O2": 2
+            }
+          },
+          "numeric": {
+            "questions": 16,
+            "answered_variants": 32,
+            "both_passed": 4,
+            "passed_by_level": {
+              "O0": 8,
+              "O2": 4
+            }
+          },
+          "optimization": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 2
+            }
+          },
+          "ordering": {
+            "questions": 6,
+            "answered_variants": 12,
+            "both_passed": 0,
+            "passed_by_level": {
+              "O0": 1,
+              "O2": 1
+            }
+          },
+          "records": {
+            "questions": 15,
+            "answered_variants": 30,
+            "both_passed": 7,
+            "passed_by_level": {
+              "O0": 12,
+              "O2": 8
+            }
+          },
+          "representation": {
+            "questions": 11,
+            "answered_variants": 22,
+            "both_passed": 0,
+            "passed_by_level": {
+              "O0": 1,
+              "O2": 3
+            }
+          },
+          "sequences": {
+            "questions": 15,
+            "answered_variants": 30,
+            "both_passed": 0,
+            "passed_by_level": {
+              "O0": 3,
+              "O2": 3
+            }
+          },
+          "signal": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 3,
+            "passed_by_level": {
+              "O0": 6,
+              "O2": 3
+            }
+          },
+          "state-machines": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 6,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 6
+            }
+          },
+          "text": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 3
+            }
+          }
+        },
+        "skill": {
+          "bit-fields": {
+            "questions": 29,
+            "answered_variants": 58,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 9,
+              "O2": 11
+            }
+          },
+          "bounds": {
+            "questions": 32,
+            "answered_variants": 64,
+            "both_passed": 9,
+            "passed_by_level": {
+              "O0": 17,
+              "O2": 14
+            }
+          },
+          "buffer-writes": {
+            "questions": 28,
+            "answered_variants": 56,
+            "both_passed": 4,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 9
+            }
+          },
+          "byte-order": {
+            "questions": 4,
+            "answered_variants": 8,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 3,
+              "O2": 1
+            }
+          },
+          "early-exit": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 2,
+            "passed_by_level": {
+              "O0": 3,
+              "O2": 5
+            }
+          },
+          "error-contract": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 10,
+            "passed_by_level": {
+              "O0": 14,
+              "O2": 10
+            }
+          },
+          "indirect-indexing": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 4,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 5
+            }
+          },
+          "loop-state": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 9,
+              "O2": 10
+            }
+          },
+          "nested-loops": {
+            "questions": 21,
+            "answered_variants": 42,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 7
+            }
+          },
+          "ordering": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 0,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 1
+            }
+          },
+          "packed-output": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 8,
+            "passed_by_level": {
+              "O0": 15,
+              "O2": 10
+            }
+          },
+          "recurrence": {
+            "questions": 12,
+            "answered_variants": 24,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 3
+            }
+          },
+          "rounding": {
+            "questions": 10,
+            "answered_variants": 20,
+            "both_passed": 3,
+            "passed_by_level": {
+              "O0": 6,
+              "O2": 3
+            }
+          },
+          "saturation": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 2,
+            "passed_by_level": {
+              "O0": 5,
+              "O2": 3
+            }
+          },
+          "signedness": {
+            "questions": 14,
+            "answered_variants": 28,
+            "both_passed": 2,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 3
+            }
+          },
+          "state-machine": {
+            "questions": 19,
+            "answered_variants": 38,
+            "both_passed": 10,
+            "passed_by_level": {
+              "O0": 14,
+              "O2": 10
+            }
+          },
+          "tie-breaking": {
+            "questions": 21,
+            "answered_variants": 42,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 10,
+              "O2": 7
+            }
+          }
+        }
+      },
+      "by_suite": {
+        "pilot": {
+          "questions": 24,
+          "passed_by_level": {
+            "O0": 11,
+            "O2": 8
+          },
+          "both_passed": 6
+        },
+        "hard": {
+          "questions": 24,
+          "passed_by_level": {
+            "O0": 13,
+            "O2": 7
+          },
+          "both_passed": 6
+        },
+        "expansion": {
+          "questions": 52,
+          "passed_by_level": {
+            "O0": 24,
+            "O2": 20
+          },
+          "both_passed": 11
+        }
+      }
+    },
+    "first-c-block": {
+      "outcomes": {
+        "passed": 150,
+        "wrong_output": 41,
+        "compile_error": 9
+      },
+      "by_level": {
+        "O0": {
+          "passed": 83,
+          "total": 100
+        },
+        "O2": {
+          "passed": 67,
+          "total": 100
+        }
+      },
+      "both_levels": {
+        "passed": 63,
+        "total": 100
+      },
+      "by_curriculum": {
+        "stage": {
+          "1": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 11,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 11
+            }
+          },
+          "2": {
+            "questions": 31,
+            "answered_variants": 62,
+            "both_passed": 28,
+            "passed_by_level": {
+              "O0": 30,
+              "O2": 29
+            }
+          },
+          "3": {
+            "questions": 31,
+            "answered_variants": 62,
+            "both_passed": 19,
+            "passed_by_level": {
+              "O0": 27,
+              "O2": 20
+            }
+          },
+          "4": {
+            "questions": 25,
+            "answered_variants": 50,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 7
+            }
+          }
+        },
+        "topic": {
+          "grids": {
+            "questions": 5,
+            "answered_variants": 10,
+            "both_passed": 1,
+            "passed_by_level": {
+              "O0": 2,
+              "O2": 3
+            }
+          },
+          "numeric": {
+            "questions": 16,
+            "answered_variants": 32,
+            "both_passed": 10,
+            "passed_by_level": {
+              "O0": 14,
+              "O2": 10
+            }
+          },
+          "optimization": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 2,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 3
+            }
+          },
+          "ordering": {
+            "questions": 6,
+            "answered_variants": 12,
+            "both_passed": 3,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 3
+            }
+          },
+          "records": {
+            "questions": 15,
+            "answered_variants": 30,
+            "both_passed": 10,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 10
+            }
+          },
+          "representation": {
+            "questions": 11,
+            "answered_variants": 22,
+            "both_passed": 9,
+            "passed_by_level": {
+              "O0": 11,
+              "O2": 9
+            }
+          },
+          "sequences": {
+            "questions": 15,
+            "answered_variants": 30,
+            "both_passed": 10,
+            "passed_by_level": {
+              "O0": 13,
+              "O2": 11
+            }
+          },
+          "signal": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 6,
+              "O2": 5
+            }
+          },
+          "state-machines": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 8,
+            "passed_by_level": {
+              "O0": 9,
+              "O2": 8
+            }
+          },
+          "text": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 5
+            }
+          }
+        },
+        "skill": {
+          "bit-fields": {
+            "questions": 29,
+            "answered_variants": 58,
+            "both_passed": 20,
+            "passed_by_level": {
+              "O0": 27,
+              "O2": 22
+            }
+          },
+          "bounds": {
+            "questions": 32,
+            "answered_variants": 64,
+            "both_passed": 25,
+            "passed_by_level": {
+              "O0": 29,
+              "O2": 27
+            }
+          },
+          "buffer-writes": {
+            "questions": 28,
+            "answered_variants": 56,
+            "both_passed": 15,
+            "passed_by_level": {
+              "O0": 21,
+              "O2": 16
+            }
+          },
+          "byte-order": {
+            "questions": 4,
+            "answered_variants": 8,
+            "both_passed": 3,
+            "passed_by_level": {
+              "O0": 4,
+              "O2": 3
+            }
+          },
+          "early-exit": {
+            "questions": 9,
+            "answered_variants": 18,
+            "both_passed": 7,
+            "passed_by_level": {
+              "O0": 8,
+              "O2": 8
+            }
+          },
+          "error-contract": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 14,
+            "passed_by_level": {
+              "O0": 18,
+              "O2": 14
+            }
+          },
+          "indirect-indexing": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 4,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 6
+            }
+          },
+          "loop-state": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 20,
+            "passed_by_level": {
+              "O0": 22,
+              "O2": 20
+            }
+          },
+          "nested-loops": {
+            "questions": 21,
+            "answered_variants": 42,
+            "both_passed": 6,
+            "passed_by_level": {
+              "O0": 14,
+              "O2": 7
+            }
+          },
+          "ordering": {
+            "questions": 13,
+            "answered_variants": 26,
+            "both_passed": 6,
+            "passed_by_level": {
+              "O0": 10,
+              "O2": 6
+            }
+          },
+          "packed-output": {
+            "questions": 23,
+            "answered_variants": 46,
+            "both_passed": 15,
+            "passed_by_level": {
+              "O0": 22,
+              "O2": 15
+            }
+          },
+          "recurrence": {
+            "questions": 12,
+            "answered_variants": 24,
+            "both_passed": 4,
+            "passed_by_level": {
+              "O0": 9,
+              "O2": 5
+            }
+          },
+          "rounding": {
+            "questions": 10,
+            "answered_variants": 20,
+            "both_passed": 5,
+            "passed_by_level": {
+              "O0": 8,
+              "O2": 5
+            }
+          },
+          "saturation": {
+            "questions": 7,
+            "answered_variants": 14,
+            "both_passed": 6,
+            "passed_by_level": {
+              "O0": 7,
+              "O2": 6
+            }
+          },
+          "signedness": {
+            "questions": 14,
+            "answered_variants": 28,
+            "both_passed": 9,
+            "passed_by_level": {
+              "O0": 11,
+              "O2": 10
+            }
+          },
+          "state-machine": {
+            "questions": 19,
+            "answered_variants": 38,
+            "both_passed": 13,
+            "passed_by_level": {
+              "O0": 16,
+              "O2": 13
+            }
+          },
+          "tie-breaking": {
+            "questions": 21,
+            "answered_variants": 42,
+            "both_passed": 7,
+            "passed_by_level": {
+              "O0": 12,
+              "O2": 9
+            }
+          }
+        }
+      },
+      "by_suite": {
+        "pilot": {
+          "questions": 24,
+          "passed_by_level": {
+            "O0": 24,
+            "O2": 21
+          },
+          "both_passed": 21
+        },
+        "hard": {
+          "questions": 24,
+          "passed_by_level": {
+            "O0": 13,
+            "O2": 8
+          },
+          "both_passed": 7
+        },
+        "expansion": {
+          "questions": 52,
+          "passed_by_level": {
+            "O0": 46,
+            "O2": 38
+          },
+          "both_passed": 35
+        }
+      }
+    }
+  }
+}

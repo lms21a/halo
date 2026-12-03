@@ -453,11 +453,17 @@ def main():
             raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
         tokens = sft_config.max_length * sft_config.per_device_train_batch_size
         if args.lfm3_gated_conv:
-            install_short_conv(model, tokens)
+            install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
         if args.lfm3_checkpoint_attention:
             install_attention_checkpoint(model)
         if args.lfm3_precision is not None:
-            install_mlp_precision(model, args.lfm3_precision, tokens, retain_layers=args.lfm3_retain_mlp_layers)
+            install_mlp_precision(
+                model,
+                args.lfm3_precision,
+                tokens,
+                retain_layers=args.lfm3_retain_mlp_layers,
+                fused_gate_up=args.lfm3_fused_gate_up,
+            )
             logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
     processing_class = install_resolved_tokenizer(policy.processing_class, tokenizer)
     apply_text_path_padding_side(tokenizer, is_vlm)

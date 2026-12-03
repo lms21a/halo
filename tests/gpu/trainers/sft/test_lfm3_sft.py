@@ -87,9 +87,12 @@ def _check_packed_conv(model):
     reference = conv(x, seq_idx=docs)
     upstream = torch.randn_like(reference)
     expected = torch.autograd.grad(reference, params, upstream)
-    install_short_conv(model, 38)
-    output = conv(x, seq_idx=docs)
-    grads = torch.autograd.grad(output, params, upstream, retain_graph=True)
+    install_short_conv(model, 38, checkpoint_layers=1)
+    projections = []
+    with conv.in_proj.register_forward_pre_hook(lambda module, args: projections.append(args[0].shape)):
+        output = conv(x, seq_idx=docs)
+        grads = torch.autograd.grad(output, params, upstream, retain_graph=True)
+    assert projections == [x.shape, x.shape]
     for actual, ref in zip((output, *grads), (reference, *expected), strict=True):
         assert (actual.float() - ref.float()).norm() <= 0.02 * ref.float().norm()
     # A loss on the first two tokens of row 2 cannot reach the preceding row or its next document.
@@ -162,6 +165,8 @@ def run(ctx):
         "lfm3_checkpoint_attention": True,
         "lfm3_precision": "compact-fp8",
         "lfm3_loss_chunk_multiplier": 8,
+        "lfm3_fused_gate_up": True,
+        "lfm3_checkpoint_conv_layers": 1,
         "lfm3_retain_mlp_layers": 1,
         "liger_kernel_config": {**recipe["liger_kernel_config"], "fused_linear_cross_entropy": True},
         "gradient_accumulation_steps": 1,

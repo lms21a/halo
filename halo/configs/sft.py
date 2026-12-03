@@ -330,8 +330,14 @@ class SFTScriptArguments(
     lfm3_loss_chunk_multiplier: int | None = field(
         default=None, metadata={"help": "Liger transient-logits budget multiplier for the LFM3 fused loss."}
     )
+    lfm3_fused_gate_up: bool = field(
+        default=False, metadata={"help": "Fuse the two compact LFM3 MLP input projections."}
+    )
     lfm3_gated_conv: bool = field(
         default=False, metadata={"help": "Fuse packed LFM3 width-seven training convolutions."}
+    )
+    lfm3_checkpoint_conv_layers: int = field(
+        default=0, metadata={"help": "Number of gated LFM3 convolutions recomputed during backward."}
     )
     lfm3_checkpoint_attention: bool = field(
         default=False, metadata={"help": "Recompute LFM3 attention during backward."}
@@ -356,6 +362,12 @@ class SFTScriptArguments(
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
+        if self.lfm3_checkpoint_conv_layers < 0 or (self.lfm3_checkpoint_conv_layers and not self.lfm3_gated_conv):
+            raise ValueError(
+                "lfm3_checkpoint_conv_layers requires a nonnegative count and lfm3_gated_conv for recomputation"
+            )
+        if self.lfm3_fused_gate_up and self.lfm3_precision not in ("compact-fp8", "compact-block"):
+            raise ValueError("lfm3_fused_gate_up requires compact-fp8 or compact-block")
         if self.lfm3_retain_mlp_layers is not None and self.lfm3_precision not in ("compact-fp8", "compact-block"):
             raise ValueError("lfm3_retain_mlp_layers requires compact-fp8 or compact-block")
         if self.token_sources is None:

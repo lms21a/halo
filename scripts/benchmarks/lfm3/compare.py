@@ -180,6 +180,12 @@ def main():
     parser.add_argument(
         "--offload-gib", type=int, help="Maximum GiB of candidate AdamW moment pairs to place on the host."
     )
+    parser.add_argument(
+        "--checkpoint-conv-layers", type=int, default=0, help="Number of candidate gated convolutions to recompute."
+    )
+    parser.add_argument(
+        "--fused-gate-up", action="store_true", help="Fuse the candidate compact MLP gate and up projections."
+    )
     parser.add_argument("--loss-chunk-multiplier", type=int, help="Liger chunk budget multiplier with --fused-loss.")
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
@@ -190,6 +196,10 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
+    if args.checkpoint_conv_layers < 0 or (args.checkpoint_conv_layers and not args.gated_conv):
+        parser.error("--checkpoint-conv-layers requires a nonnegative count and --gated-conv for recomputation")
+    if args.fused_gate_up and args.precision not in ("compact-fp8", "compact-block"):
+        parser.error("--fused-gate-up requires a compact precision mode")
     if args.loss_chunk_multiplier is not None and (not args.fused_loss or args.loss_chunk_multiplier < 1):
         parser.error("--loss-chunk-multiplier requires --fused-loss and a positive integer")
     if args.offload_gib is not None:
@@ -249,6 +259,8 @@ def main():
         "head_config_sha256": hashes["head"],
         "head_offload_gib": args.offload_gib,
         "head_offload_moments": args.offload_moments,
+        "head_checkpoint_conv_layers": args.checkpoint_conv_layers,
+        "head_fused_gate_up": args.fused_gate_up,
         "head_gated_conv": args.gated_conv,
         "head_checkpoint_attention": args.checkpoint_attention,
         "head_fused_loss": args.fused_loss,
@@ -285,8 +297,12 @@ def main():
                 command.append(f"--optim_args=offload_gib={args.offload_gib}")
         if side == "head" and args.loss_chunk_multiplier is not None:
             command.append(f"--lfm3_loss_chunk_multiplier={args.loss_chunk_multiplier}")
+        if side == "head" and args.fused_gate_up:
+            command.append("--lfm3_fused_gate_up=true")
         if side == "head" and args.gated_conv:
             command.append("--lfm3_gated_conv=true")
+            if args.checkpoint_conv_layers:
+                command.append(f"--lfm3_checkpoint_conv_layers={args.checkpoint_conv_layers}")
         if side == "head" and args.checkpoint_attention:
             command.append("--lfm3_checkpoint_attention=true")
         print(f"[lfm3] {name} {side}: {directory}", flush=True)

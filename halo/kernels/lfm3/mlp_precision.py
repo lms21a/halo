@@ -73,11 +73,13 @@ def _unpack_gate(saved):
     return expand_bf16(*saved)
 
 
-def _forward(mlp, mode, tokens, retain, x):
+def _forward(mlp, mode, tokens, retain, fused_gate_up, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
     if mode in ("compact-fp8", "compact-block"):
-        return compact_swiglu(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain)
+        return compact_swiglu(
+            x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain, fused_gate_up=fused_gate_up
+        )
     if mode == "int8-gates":
         gate, up = mlp.w1(x), mlp.w3(x)
         with torch.autograd.graph.saved_tensors_hooks(compress_bf16, _unpack_gate):
@@ -89,7 +91,7 @@ def _forward(mlp, mode, tokens, retain, x):
     return out
 
 
-def install_mlp_precision(model, mode, tokens, *, retain_layers=None):
+def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate_up=False):
     """Bind existing MLPs without replacing parameters, and warm each distinct training shape."""
     if mode not in MODES or model.config.model_type != "lfm3":
         raise ValueError(f"LFM3 MLP precision requires an LFM3 model and a mode in {MODES}")
@@ -102,6 +104,8 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None):
     depth = len(layers)
     if retain_layers is not None and (mode not in ("compact-fp8", "compact-block") or not 0 <= retain_layers <= depth):
         raise ValueError(f"lfm3_retain_mlp_layers requires a compact precision mode and a count from 0 to {depth}")
+    if fused_gate_up and mode not in ("compact-fp8", "compact-block"):
+        raise ValueError("lfm3_fused_gate_up requires a compact precision mode")
     count = depth if retain_layers is None else retain_layers
     for index, layer in enumerate(layers):
         mlp = layer.feed_forward
@@ -122,8 +126,10 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None):
         width, hidden = weight.shape
         if width % 128 or hidden % 16:
             raise ValueError("LFM3 MLP precision requires intermediate width divisible by 128 and hidden width by 16")
+        if fused_gate_up and (mlp.w3.weight.shape != weight.shape or mlp.w3.weight.device != weight.device):
+            raise ValueError("lfm3_fused_gate_up requires matching gate and up weights on the same device")
         retain = (index + 1) * count // depth != index * count // depth
-        forward = partial(_forward, mlp, mode, tokens, retain)
+        forward = partial(_forward, mlp, mode, tokens, retain, fused_gate_up)
         _warm_and_bind(mlp, forward, weight, projections, tokens, warmed, retain=retain)
         if mode == "compact-block":
             if hasattr(layer, "self_attn"):

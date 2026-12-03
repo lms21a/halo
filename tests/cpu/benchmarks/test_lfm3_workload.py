@@ -129,8 +129,11 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
             "--out",
             str(out),
             "--precision",
-            "bf16",
+            "compact-fp8",
+            "--fused-gate-up",
             "--gated-conv",
+            "--checkpoint-conv-layers",
+            "2",
             "--checkpoint-attention",
             "--fused-loss",
             "--loss-chunk-multiplier",
@@ -156,7 +159,9 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
         for launch in (r for r in report["launches"] if r["side"] == side):
             for flag in (
                 "--lfm3_loss_chunk_multiplier=8",
+                "--lfm3_fused_gate_up=true",
                 "--lfm3_gated_conv=true",
+                "--lfm3_checkpoint_conv_layers=2",
                 "--lfm3_checkpoint_attention=true",
                 "--optim=offloaded_adamw",
                 "--optim_args=offload_gib=2",

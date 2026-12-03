@@ -6,6 +6,7 @@ import torch
 import triton
 import triton.language as tl
 from torch.autograd.function import once_differentiable
+from torch.utils.checkpoint import checkpoint
 
 
 @triton.jit(do_not_specialize=["length"])
@@ -93,9 +94,17 @@ class _GatedFilter(torch.autograd.Function):
         return draw, parts.sum(0).T.contiguous().reshape_as(weight).to(weight.dtype), None
 
 
-def _training_forward(conv, original, tokens, hidden_states, past_key_values=None, attention_mask=None, seq_idx=None):
+def _training_forward(
+    conv, original, tokens, recompute, hidden_states, past_key_values=None, attention_mask=None, seq_idx=None
+):
     if not conv.training or past_key_values is not None:
         return original(hidden_states, past_key_values=past_key_values, attention_mask=attention_mask, seq_idx=seq_idx)
+    if recompute and torch.is_grad_enabled():
+        return checkpoint(_packed_conv, conv, tokens, hidden_states, attention_mask, seq_idx, use_reentrant=False)
+    return _packed_conv(conv, tokens, hidden_states, attention_mask, seq_idx)
+
+
+def _packed_conv(conv, tokens, hidden_states, attention_mask, seq_idx):
     batch, length, hidden = hidden_states.shape
     if batch * length != tokens or hidden_states.dtype != torch.bfloat16:
         raise ValueError(f"LFM3 gated convolution expects a packed batch of {tokens} BF16 tokens")
@@ -109,15 +118,18 @@ def _training_forward(conv, original, tokens, hidden_states, past_key_values=Non
     return conv.out_proj(_GatedFilter.apply(raw, conv.conv.weight, docs))
 
 
-def install_short_conv(model, tokens):
+def install_short_conv(model, tokens, *, checkpoint_layers=0):
     """Bind the training filter after warming each distinct width. Keep the release cache and evaluation paths."""
     if model.config.model_type != "lfm3" or tokens <= 0:
         raise ValueError("LFM3 gated convolution requires LFM3 and a positive packed token count")
     convs = [layer.conv for layer in model.model.layers if not layer.is_attention_layer]
     if not convs:
         raise ValueError("LFM3 gated convolution requires at least one convolution layer")
+    depth = len(convs)
+    if not 0 <= checkpoint_layers <= depth:
+        raise ValueError(f"lfm3_checkpoint_conv_layers must be between 0 and {depth}")
     warmed = set()
-    for module in convs:
+    for index, module in enumerate(convs):
         weight = module.conv.weight
         if (
             module.bias
@@ -136,4 +148,5 @@ def install_short_conv(model, tokens):
                 out = _GatedFilter.apply(raw, probe, docs)
                 torch.autograd.grad(out, (raw, probe), torch.ones_like(out))
             warmed.add(key)
-        module.forward = partial(_training_forward, module, module.forward, tokens)
+        recompute = (index + 1) * checkpoint_layers // depth != index * checkpoint_layers // depth
+        module.forward = partial(_training_forward, module, module.forward, tokens, recompute)

@@ -41,6 +41,8 @@ The `compact-block` mode also applies tensor-scaled E4M3 backward products to th
 
 For example, add `--precision compact-fp8 --steps 20` to the comparison command above. The SFT argument is `--lfm3_precision=compact-fp8`. Each mode warms its forward and backward kernels at load for a fixed token count per batch. Use full-parameter BF16 training on one SM89 or newer NVIDIA GPU with full packed batches and gradient checkpointing disabled. [MLP implementation](../../halo/kernels/lfm3/mlp_precision.py)
 
+With `--fused-gate-up` or `lfm3_fused_gate_up: true`, the compact MLP reads the two existing BF16 projection weights in the same Triton kernel. Each token tile produces the SwiGLU input to the down projection and, when retained, the quantized gates for backward. The two projection outputs are rounded to BF16 inside the kernel. This option supports both compact precision modes.
+
 For selective MLP recomputation, pass `--retain-mlp-layers N` to the comparison or set `lfm3_retain_mlp_layers: N` in the SFT recipe. In either compact mode, Halo spaces the N retained gate pairs across the decoder. Other MLPs save their BF16 input and rebuild the two projections and their quantized operands during backward. Zero recomputes every gate pair. Omitting the setting retains all pairs.
 
 Pass `--fused-loss` to the comparison to enable fused linear cross-entropy on the candidate. The driver records both recipe hashes because the base revision has no LFM3 Liger applier.
@@ -55,7 +57,9 @@ This command measures the combined path at 4K with all MLP gate pairs retained.
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-4k-gated --seq 4096 --batch 1 --attention flash_attention_2 --gated-conv --fused-loss
 ```
 
-Add `--loss-chunk-multiplier 8` to a comparison using `--fused-loss`, or set `lfm3_loss_chunk_multiplier: 8` in an SFT recipe that enables fused linear cross-entropy. This scales Liger's temporary logits budget. At 4,096 packed tokens and batch size one on the pinned model, multipliers 1, 4 and 8 process 128, 256 and 512 tokens per vocabulary projection. Larger chunks use more GPU memory and accumulate the head weight gradient fewer times per step. Omitting the setting uses Liger's default.
+Add `--loss-chunk-multiplier 8` to a comparison using `--fused-loss`, or set `lfm3_loss_chunk_multiplier: 8` in an SFT recipe that enables fused linear cross-entropy. This scales Liger's temporary logits budget. At 4,096 packed tokens and batch size one on the pinned model, multipliers 1, 4, 8, 16 and 32 process 128, 256, 512, 1,024 and 2,048 tokens per vocabulary projection. Larger chunks use more GPU memory and accumulate the head weight gradient fewer times per step. Omitting the setting uses Liger's default.
+
+To trade convolution recomputation for GPU memory, combine `--gated-conv` and `--checkpoint-conv-layers N`. In the SFT recipe set `lfm3_gated_conv: true` and `lfm3_checkpoint_conv_layers: N`. Halo distributes the selected layers across the 13 short convolutions. During backward it rebuilds their projections and gated filter from the sublayer input. Zero is the default. For a memory-limited run, compare the [expandable allocator](../optimization/throughput-benchmarks.md#allocator-expandable-segments) at the same shape.
 
 Pass `--offload-moments` to keep the candidate's AdamW moments in pinned host memory when the pack fits the first update and runs out of memory on the next one. The SFT recipe takes `optim: offloaded_adamw`. The GPU updates the weights with stock fused AdamW. [Optimizer and checkpoint details](../optimization/offloaded-adamw.md)
 

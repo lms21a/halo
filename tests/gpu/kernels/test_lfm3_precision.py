@@ -130,13 +130,42 @@ def check_direct_weight_pack():
         assert all(torch.equal(a, b) for a, b in zip(evaluate(), expected, strict=True))
 
 
+def check_fused_gate_up():
+    # A partially filled token tile, two gate-scale groups and both supported K tile sizes.
+    for hidden in (128, 144):
+        x = torch.randn((1, 48, hidden), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+        gate = (torch.randn((256, hidden), device="cuda", dtype=x.dtype) * 0.02).requires_grad_()
+        up = torch.randn_like(gate).mul_(0.02).requires_grad_()
+        down = torch.randn_like(gate.T.contiguous()).mul_(0.02).requires_grad_()
+        dy = torch.randn_like(x)
+
+        def evaluate(fused, retain):
+            out = compact_mlp.compact_swiglu(x, gate, up, down, retain=retain, fused_gate_up=fused)
+            return (out, *torch.autograd.grad(out, (x, gate, up, down), dy))
+
+        original = evaluate(False, True)
+        actual = evaluate(True, True)
+        recomputed = evaluate(True, False)
+        for candidate, rebuilt, ref in zip(actual, recomputed, original, strict=True):
+            assert torch.equal(candidate, rebuilt)
+            assert (candidate.float() - ref.float()).norm() < 0.04 * ref.float().norm()
+
+
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
     for mode in MODES:
         check_mode(mode)
     check_recomputed_gates()
     check_direct_weight_pack()
-    return {"checks": {**dict.fromkeys(MODES, True), "recomputed_gates": True, "direct_weight_pack": True}}
+    check_fused_gate_up()
+    return {
+        "checks": {
+            **dict.fromkeys(MODES, True),
+            "recomputed_gates": True,
+            "direct_weight_pack": True,
+            "fused_gate_up": True,
+        }
+    }
 
 
 if __name__ == "__main__":

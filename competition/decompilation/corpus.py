@@ -1,7 +1,7 @@
 """C sources and differential test inputs for the assembly recovery pilot."""
 
 import random
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from textwrap import dedent, indent
 
@@ -33,16 +33,16 @@ class Item:
         return f"{self.signature} {{\n{body}\n}}\n"
 
 
-def _scalar(*pairs: tuple[int, int]) -> tuple[Case, ...]:
+def scalar_cases(*pairs: tuple[int, int]) -> tuple[Case, ...]:
     return tuple((x, y, b"") for x, y in pairs)
 
 
-def _read(*inputs: bytes) -> tuple[Case, ...]:
-    return tuple((0, 0, payload) for payload in inputs)
+def read_cases(*inputs: Sequence[int]) -> tuple[Case, ...]:
+    return tuple((0, 0, bytes(payload)) for payload in inputs)
 
 
-def _write(*pairs: tuple[int, bytes]) -> tuple[Case, ...]:
-    return tuple((x, 0, payload) for x, payload in pairs)
+def write_cases(*pairs: tuple[int, Sequence[int]]) -> tuple[Case, ...]:
+    return tuple((x, 0, bytes(payload)) for x, payload in pairs)
 
 
 def items() -> list[Item]:
@@ -58,7 +58,7 @@ def items() -> list[Item]:
             int v = p[0] | ((p[1] & 15) << 8);
             return v >= 2048 ? v - 4096 : v;
         """,
-            _read(b"", b"\xff", b"\0\0", b"\xff\x07", b"\0\x08", b"\xff\xff", b"\0\xf8!", b"\x01\xf0"),
+            read_cases(b"", b"\xff", b"\0\0", b"\xff\x07", b"\0\x08", b"\xff\xff", b"\0\xf8!", b"\x01\xf0"),
         ),
         Item(
             "f02",
@@ -73,7 +73,7 @@ def items() -> list[Item]:
             }
             return (int32_t)v;
         """,
-            _scalar((0, 0), (1, 0), (0, 1), (8, 8), (15, 0), (0, 15), (16, 16)),
+            scalar_cases((0, 0), (1, 0), (0, 1), (8, 8), (15, 0), (0, 15), (16, 16)),
         ),
         Item(
             "f03",
@@ -85,7 +85,7 @@ def items() -> list[Item]:
             uint32_t k = y & 15u;
             return (int32_t)(((v << k) | (v >> ((16u - k) & 15u))) & 65535u);
         """,
-            _scalar((1, 0), (1, 15), (1, 16), (1, 17), (0x8000, 1), (0xFFFF0001, 0xFFFFFFFF), (0x55AA, 8)),
+            scalar_cases((1, 0), (1, 15), (1, 16), (1, 17), (0x8000, 1), (0xFFFF0001, 0xFFFFFFFF), (0x55AA, 8)),
         ),
         Item(
             "f04",
@@ -99,7 +99,9 @@ def items() -> list[Item]:
             if (rest > 128 || (rest == 128 && (whole & 1u))) whole++;
             return (int32_t)whole;
         """,
-            _scalar((0, 255), (127, 1), (128, 1), (129, 1), (383, 1), (384, 1), (385, 1), (65535, 255), (65537, 257)),
+            scalar_cases(
+                (0, 255), (127, 1), (128, 1), (129, 1), (383, 1), (384, 1), (385, 1), (65535, 255), (65537, 257)
+            ),
         ),
         Item(
             "f05",
@@ -114,7 +116,9 @@ def items() -> list[Item]:
             if (v < threshold * 4u) return 2;
             return 3;
         """,
-            _scalar((9, 0), (10, 0), (19, 0), (20, 0), (21, 0), (39, 0), (40, 0), (41, 0), (265, 255), (264, 255)),
+            scalar_cases(
+                (9, 0), (10, 0), (19, 0), (20, 0), (21, 0), (39, 0), (40, 0), (41, 0), (265, 255), (264, 255)
+            ),
         ),
         Item(
             "f06",
@@ -128,7 +132,7 @@ def items() -> list[Item]:
             if (lo <= hi) return value >= lo && value <= hi;
             return value >= lo || value <= hi;
         """,
-            _scalar(
+            scalar_cases(
                 (9, 0x140A),
                 (10, 0x140A),
                 (20, 0x140A),
@@ -154,7 +158,9 @@ def items() -> list[Item]:
             if (x == 4 || x == 6 || x == 9 || x == 11) return 30;
             return 31;
         """,
-            _scalar(*[(month, 2024) for month in range(14)], (2, 1900), (2, 2000), (2, 2023), (2, 2100), (2, 2400)),
+            scalar_cases(
+                *[(month, 2024) for month in range(14)], (2, 1900), (2, 2000), (2, 2023), (2, 2100), (2, 2400)
+            ),
         ),
         Item(
             "f08",
@@ -167,7 +173,7 @@ def items() -> list[Item]:
             uint32_t lo = v - v % step;
             return (int32_t)(2u * (v - lo) <= step ? lo : lo + step);
         """,
-            _scalar((0, 5), (2, 5), (3, 5), (4, 5), (6, 5), (9, 5), (65535, 255), (65535, 0), (4, 4)),
+            scalar_cases((0, 5), (2, 5), (3, 5), (4, 5), (6, 5), (9, 5), (65535, 255), (65535, 0), (4, 4)),
         ),
         Item(
             "f09",
@@ -180,7 +186,7 @@ def items() -> list[Item]:
             }
             return -1;
         """,
-            _read(b"", b"a", b"aa", b"ba", b"abcdc", b"bbab", b"\x7f\x80", b"abc"),
+            read_cases(b"", b"a", b"aa", b"ba", b"abcdc", b"bbab", b"\x7f\x80", b"abc"),
         ),
         Item(
             "f10",
@@ -195,7 +201,7 @@ def items() -> list[Item]:
             }
             return (int32_t)best;
         """,
-            _read(b"", b"a", b"ab", b"abbbb", b"aaabb", b"abbcccaa", b"x" * 64),
+            read_cases(b"", b"a", b"ab", b"abbbb", b"aaabb", b"abbcccaa", b"x" * 64),
             b"abc",
         ),
         Item(
@@ -210,7 +216,7 @@ def items() -> list[Item]:
             }
             return last;
         """,
-            _read(b"", b"a", b"az", b"aza", b"azza", b"azaya", b"zyx", b"\0\xff\x80"),
+            read_cases(b"", b"a", b"az", b"aza", b"azza", b"azaya", b"zyx", b"\0\xff\x80"),
         ),
         Item(
             "f12",
@@ -225,7 +231,7 @@ def items() -> list[Item]:
             }
             return sum;
         """,
-            _read(b"", b"x9", b"1", b"12", b"21", b"123x9", b"0/9", b"9:2"),
+            read_cases(b"", b"x9", b"1", b"12", b"21", b"123x9", b"0/9", b"9:2"),
             b"01239/:",
         ),
         Item(
@@ -239,7 +245,7 @@ def items() -> list[Item]:
             unsigned int length = p[1] | ((unsigned int)p[2] << 8);
             return length > n - 3 ? -3 : (int32_t)length;
         """,
-            _read(
+            read_cases(
                 b"",
                 b"\xa5",
                 b"\xa5\0",
@@ -263,7 +269,7 @@ def items() -> list[Item]:
             if (h >= 24 || m >= 60 || s >= 60) return -2;
             return (int32_t)(3600u * h + 60u * m + s);
         """,
-            _read(
+            read_cases(
                 b"",
                 b"\0",
                 *[w.to_bytes(2, "big") for w in (0, 1, 32, 2048, (23 << 11) | (59 << 5) | 29, 24 << 11, 60 << 5, 30)],
@@ -285,7 +291,7 @@ def items() -> list[Item]:
             }
             return count;
         """,
-            _read(b"", b"\0", b"\0\0", b"\x02xy", b"\x02x", b"\x01x\x02yz", b"\x01x\x02y", b"\xff"),
+            read_cases(b"", b"\0", b"\0\0", b"\x02xy", b"\x02x", b"\x01x\x02yz", b"\x01x\x02y", b"\xff"),
             bytes(range(5)),
         ),
         Item(
@@ -299,7 +305,7 @@ def items() -> list[Item]:
             if (p[2] & 1) value -= (value & 32768) ? 65536 : 0;
             return value;
         """,
-            _read(b"", b"ab", b"\x12\x34\0", b"\x7f\xff\x01", b"\x80\0\x01", b"\x80\0\xfe", b"\xff\xff\xff"),
+            read_cases(b"", b"ab", b"\x12\x34\0", b"\x7f\xff\x01", b"\x80\0\x01", b"\x80\0\xfe", b"\xff\xff\xff"),
         ),
         Item(
             "f17",
@@ -314,7 +320,9 @@ def items() -> list[Item]:
             }
             return (int32_t)used;
         """,
-            _write((0, b""), (0, b"a"), (0, b"aaaa"), (0, b"aabcccca"), (0, b"abcd"), (0, b"bbaa"), (0, b"\0\0\xff")),
+            write_cases(
+                (0, b""), (0, b"a"), (0, b"aaaa"), (0, b"aabcccca"), (0, b"abcd"), (0, b"bbaa"), (0, b"\0\0\xff")
+            ),
             b"abc",
         ),
         Item(
@@ -332,7 +340,9 @@ def items() -> list[Item]:
             }
             return (int32_t)count;
         """,
-            _write((2, b""), (0, b"abc"), (1, b"abc"), (2, b"abc"), (3, b"abc"), (4, b"abcd!"), (0xFFFFFFFF, b"xyz")),
+            write_cases(
+                (2, b""), (0, b"abc"), (1, b"abc"), (2, b"abc"), (3, b"abc"), (4, b"abcd!"), (0xFFFFFFFF, b"xyz")
+            ),
         ),
         Item(
             "f19",
@@ -350,7 +360,7 @@ def items() -> list[Item]:
             }
             return changed;
         """,
-            _write((4, b""), (0, b"\0\xff"), (255, b"\0\xff"), (128, b"\x7f\x80\x81"), (257, b"\0\x01\x02")),
+            write_cases((4, b""), (0, b"\0\xff"), (255, b"\0\xff"), (128, b"\x7f\x80\x81"), (257, b"\0\x01\x02")),
         ),
         Item(
             "f20",
@@ -365,7 +375,7 @@ def items() -> list[Item]:
             }
             return value;
         """,
-            _write((511, b""), (255, b"\x01"), (0, b"\x01\x02\x03"), (10, b"\xff\0\x03"), (0, bytes(range(64)))),
+            write_cases((511, b""), (255, b"\x01"), (0, b"\x01\x02\x03"), (10, b"\xff\0\x03"), (0, bytes(range(64)))),
         ),
         Item(
             "f21",
@@ -384,7 +394,7 @@ def items() -> list[Item]:
             }
             return completed;
         """,
-            _read(b"", b'"', b'""', b'"a" "b"', rb'"a\"b"', rb'"a\\"', rb'\"x"', rb'"a\"'),
+            read_cases(b"", b'"', b'""', b'"a" "b"', rb'"a\"b"', rb'"a\\"', rb'\"x"', rb'"a\"'),
             b'aa"\\',
         ),
         Item(
@@ -405,7 +415,7 @@ def items() -> list[Item]:
             }
             return depth ? -2 : maximum;
         """,
-            _read(b"", b"abc", b"(", b")", b")(", b"(a())", b"()()", b"(())("),
+            read_cases(b"", b"abc", b"(", b")", b")(", b"(a())", b"()()", b"(())("),
             b"abc()",
         ),
         Item(
@@ -423,7 +433,7 @@ def items() -> list[Item]:
             }
             return count;
         """,
-            _read(b"", b"123", b"9abc", b"abc9x", b"ab_1c", b"9Z0z-4a", b"@A[Z`a{z", b"\x80a\xff9b"),
+            read_cases(b"", b"123", b"9abc", b"abc9x", b"ab_1c", b"9Z0z-4a", b"@A[Z`a{z", b"\x80a\xff9b"),
             b"aAz09 _",
         ),
         Item(
@@ -444,7 +454,9 @@ def items() -> list[Item]:
             }
             return need_digit ? -1 : value;
         """,
-            _read(b"", b"0", b"_0", b"0_", b"1_2", b"1__2", b"01", b"9999", b"10_000", b"9a", b"000_000", b"99999?"),
+            read_cases(
+                b"", b"0", b"_0", b"0_", b"1_2", b"1__2", b"01", b"9999", b"10_000", b"9a", b"000_000", b"99999?"
+            ),
             b"019_?",
         ),
     ]

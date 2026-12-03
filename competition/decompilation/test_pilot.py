@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from corpus import items
-from pilot import LEVELS, build_prompt, load_answers, run
+from pilot import LEVELS, build_prompt, extract_first_c_block, load_answers, run, suite_items
 
 
 class PilotTest(unittest.TestCase):
@@ -19,9 +19,9 @@ class PilotTest(unittest.TestCase):
         self.folder = Path(scratch.name)
         self.answers = self.folder / "answers.jsonl"
 
-    def rows(self, sources):
+    def rows(self, sources, corpus=None):
         rows = []
-        for item in items():
+        for item in items() if corpus is None else corpus:
             if item.id not in sources:
                 continue
             for level in LEVELS:
@@ -29,17 +29,34 @@ class PilotTest(unittest.TestCase):
                 rows.append({"id": row["id"], "prompt_sha256": row["prompt_sha256"], "answer": sources[item.id]})
         return rows
 
-    def grade(self, rows):
+    def grade(self, rows, suite="pilot"):
         self.answers.write_text("".join(json.dumps(row) + "\n" for row in rows))
         output = io.StringIO()
         with redirect_stdout(output):
-            run(Namespace(command="grade", answers=self.answers, seed=42), self.folder)
+            run(
+                Namespace(command="grade", answers=self.answers, seed=42, suite=suite, first_c_block=False),
+                self.folder,
+            )
         return json.loads(output.getvalue())
+
+    def test_first_block_keeps_the_first_candidate(self):
+        raw = "Here is the function.\n```c\nfirst\n```\nOr:\n```c\nsecond\n```"
+        self.assertEqual(extract_first_c_block(raw), "first\n")
+        self.assertEqual(extract_first_c_block("plain C"), "plain C")
 
     def test_originals_pass_both_variants(self):
         report = self.grade(self.rows({item.id: item.source for item in items()}))
         self.assertEqual(report["outcomes"], {"passed": 48}, report["results"])
         self.assertEqual(report["both_levels"], {"passed": 24, "total": 24})
+
+    def test_hard_suite_has_disjoint_sources_and_executable_references(self):
+        hard = suite_items("hard")
+        self.assertEqual([i.id for i in hard], [f"h{index:02d}" for index in range(1, 25)])
+        self.assertEqual(len({i.source for i in [*items(), *hard]}), 48)
+        rows = self.rows({i.id: i.source for i in hard}, hard)
+        self.assertEqual(len({r["prompt_sha256"] for r in rows}), 48)
+        report = self.grade(rows, "hard")
+        self.assertEqual(report["outcomes"], {"passed": 48}, report["results"])
 
     def test_failing_and_missing_answers_keep_their_denominators(self):
         corpus = items()

@@ -109,8 +109,8 @@ finetune:
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: ""      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: 'python competition/decompilation/pilot.py evaluate --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: "competition/decompilation/corpus.py"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: 'python competition/decompilation/pilot.py evaluate --suite hard --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "competition/decompilation/"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -158,10 +158,11 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: []       # paths with logs, traces or profiles
 agents: [{name: "Codex", model: "GPT-6"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
-limitations: "Development pilot. The final held-out functions and model measurements are pending."     # free form: where it does not help, what it costs, what you did not test
+limitations: "Development suites. Final held-out functions and trained model measurements are pending."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
   model: "thinkingmachines/Inkling-2-Mini"
+  hard_scope: "24 new functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
   pilot_scope: "24 functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"

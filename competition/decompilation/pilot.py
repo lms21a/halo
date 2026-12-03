@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import struct
@@ -13,6 +14,9 @@ from collections import Counter
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+import hard_algorithms
+import hard_numeric
+import hard_records
 from corpus import cases, items
 from isolation import CandidateError, compile_program, link_reference, run_program
 
@@ -82,21 +86,36 @@ def load_answers(path):
 
 
 def complete(prompt, args):
-    body = json.dumps(
-        {
-            "model": args.model,
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0,
-            "max_tokens": args.max_tokens,
-            "n": 1,
-        }
-    ).encode()
-    request = Request(args.endpoint.rstrip("/") + "/chat/completions", body, {"Content-Type": "application/json"})
+    payload = {
+        "model": args.model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": args.temperature,
+        "max_tokens": args.max_tokens,
+        "n": 1,
+    }
+    endpoint = args.endpoint.rstrip("/")
+    headers = {"Content-Type": "application/json"}
+    if endpoint == "https://openrouter.ai/api/v1":
+        headers["Authorization"] = "Bearer " + os.environ["OPENROUTER_API_KEY"]
+        payload["provider"] = {"require_parameters": True}
+    request = Request(endpoint + "/chat/completions", json.dumps(payload).encode(), headers)
     with urlopen(request, timeout=args.request_timeout) as response:
-        answer = json.load(response)["choices"][0]["message"]["content"]
+        result = json.load(response)
+    if endpoint == "https://openrouter.ai/api/v1" and result["model"].lower() != args.model.lower():
+        raise ValueError("OpenRouter returned a different model")
+    choice = result["choices"][0]
+    answer = choice["message"]["content"]
+    if answer is None and choice.get("finish_reason") == "length":
+        return ""
     if not isinstance(answer, str):
         raise ValueError("endpoint returned a non-text completion")
     return answer
+
+
+def extract_first_c_block(answer):
+    # Use the first labeled C fence, even if a later fence also contains C.
+    block = re.search(r"^\s*```[cC][ \t]*\r?\n(.*?)^[ \t]*```[ \t]*\r?$", answer, re.MULTILINE | re.DOTALL)
+    return block[1] if block else answer
 
 
 def grade_answer(answer, item, driver, inputs, expected, folder):
@@ -124,8 +143,16 @@ def write_row(file, row):
     file.flush()
 
 
+def suite_items(suite):
+    if suite == "hard":
+        return hard_numeric.items() + hard_records.items() + hard_algorithms.items()
+    if suite == "pilot":
+        return items()
+    raise ValueError(f"unknown suite {suite}")
+
+
 def run(args, folder, answer_file=None):
-    corpus = items()
+    corpus = suite_items(args.suite)
     predictions = load_answers(args.answers) if args.command == "grade" else {}
     known = {f"{item.id}-{level}" for item in corpus for level in LEVELS}
     if unknown := predictions.keys() - known:
@@ -162,6 +189,8 @@ def run(args, folder, answer_file=None):
             if not vectors or len(expected) != len(vectors) * 84 or (previous is not None and previous != expected):
                 raise RuntimeError(f"invalid or inconsistent reference output for {key}")
             previous = expected
+            if args.first_c_block:
+                answer = extract_first_c_block(answer)
             verdict = grade_answer(answer, item, driver, inputs, expected, folder)
             results.append({"id": key, "level": level, "cases": len(vectors), **verdict})
 
@@ -169,6 +198,8 @@ def run(args, folder, answer_file=None):
         return
     passed = {r["id"] for r in results if r["status"] == "passed"}
     summary = {
+        "suite": args.suite,
+        "first_c_block": args.first_c_block,
         "case_seed": args.seed,
         "prompt_hashes": prompt_hashes,
         "disassembler": subprocess.check_output(["objdump", "--version"], text=True).splitlines()[0],
@@ -188,23 +219,27 @@ def run(args, folder, answer_file=None):
     with predictions_path.open("rb") as saved:
         summary["answers_sha256"] = hashlib.file_digest(saved, "sha256").hexdigest()
     if args.command == "evaluate":
-        summary["generation"] = {"model": args.model, "temperature": 0, "max_tokens": args.max_tokens}
+        summary["generation"] = {"model": args.model, "temperature": args.temperature, "max_tokens": args.max_tokens}
     sys.stdout.write(json.dumps(summary, indent=2) + "\n")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("prompts", help="emit model-facing prompts as JSONL")
+    prompts = commands.add_parser("prompts", help="emit model-facing prompts as JSONL")
     grade = commands.add_parser("grade", help="score recorded first answers")
     grade.add_argument("--answers", type=Path, required=True)
     model = commands.add_parser("evaluate", help="collect and score one response per prompt from a served model")
     model.add_argument("--endpoint", required=True, help="OpenAI-compatible base URL including /v1")
     model.add_argument("--model", required=True)
     model.add_argument("--save-answers", type=Path, required=True, help="new JSONL path for replay")
+    model.add_argument("--temperature", type=float, default=0)
     model.add_argument("--max-tokens", type=int, default=4096)
     model.add_argument("--request-timeout", type=float, default=300)
+    for command in (prompts, grade, model):
+        command.add_argument("--suite", choices=("pilot", "hard"), default="pilot")
     for command in (grade, model):
+        command.add_argument("--first-c-block", action="store_true", help="grade the first C fence if present")
         command.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if platform.system() != "Linux" or platform.machine() != "x86_64":

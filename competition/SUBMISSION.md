@@ -1,28 +1,33 @@
 # Function-level x86-64 decompilation
 
-The development pilot for `ft-inkling` targets `thinkingmachines/Inkling-2-Mini`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission is pending.
+The development evaluator for `ft-inkling` targets `thinkingmachines/Inkling-2-Mini`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission is pending.
 
 ## Evaluation
 
-The pilot gives the model a C signature and the Intel-syntax disassembly of a single function. GCC compiles each of the 24 original functions at `-O0` and `-O2`. Each of the 48 prompts contains one disassembly. The grader links the exact object shown in each prompt and runs it on the same inputs as the recovered C. It compares return values and the full backing buffer, including bytes outside the logical output. The score counts functions that pass every case at both levels. The report also gives individual verdicts and pass counts by level.
+Each suite contains 24 original C functions compiled at `-O0` and `-O2`. The model sees a C signature and the Intel-syntax disassembly of one function. The hard suite adds multi-stage numeric operations, stateful record processing and sequence algorithms. The original pilot is available with `--suite pilot`.
 
-Run the pilot from the checkout root on x86-64 Linux with Python 3.12, GCC, GNU binutils, static glibc, util-linux, libseccomp and Bubblewrap with user namespaces enabled. To score a model served on a local OpenAI-compatible endpoint, choose a new path for the saved answers.
+The grader links the object shown in the prompt and compares its return value and full backing buffer with those produced by the recovered C. Each function has boundary cases and 64 seeded inputs. Arrays range from 0 to 64 bytes. A function passes when every tested input agrees at both optimization levels.
 
-```bash
-python competition/decompilation/pilot.py evaluate --endpoint http://localhost:8000/v1 \
-  --model thinkingmachines/Inkling-2-Mini --seed 42 --save-answers /tmp/pilot-answers.jsonl
-```
-
-To use another inference tool, export the prompts, then save one JSON object per line with the prompt's `id`, its `prompt_sha256` and the model's first response as `answer`. Use the same compiler and binutils versions for export and grading. Missing answers count as failures.
+On x86-64 Linux the grader uses Python 3.12, GCC, GNU binutils, static glibc, util-linux, libseccomp and Bubblewrap with user namespaces enabled. From the checkout root, the following command saves one answer per prompt and scores the complete responses. Set `OPENROUTER_API_KEY` in the environment and choose a new path for each run.
 
 ```bash
-python competition/decompilation/pilot.py prompts > /tmp/pilot-prompts.jsonl
-python competition/decompilation/pilot.py grade --answers /tmp/pilot-answers.jsonl --seed 42
+python competition/decompilation/pilot.py evaluate --suite hard --endpoint https://openrouter.ai/api/v1 \
+  --model thinkingmachines/inkling-2-mini --temperature 1 --max-tokens 16384 \
+  --seed 42 --save-answers /tmp/inkling-hard.jsonl
 ```
+
+To see how prose outside the code affects the score, replay the same answers with `--first-c-block`. It takes the first fenced block labeled C when present. Plain C goes through the same grader.
+
+```bash
+python competition/decompilation/pilot.py grade --suite hard --first-c-block \
+  --seed 42 --answers /tmp/inkling-hard.jsonl
+```
+
+For another inference tool, export prompts with `python competition/decompilation/pilot.py prompts --suite hard`. Save each first response as a JSON line with `id`, `prompt_sha256` and `answer`. Use the same compiler and binutils versions for export and grading.
 
 ## Scope
 
-The C functions and their test cases were written for this pilot. Each function has fixed boundary cases and 64 seeded inputs. Byte arrays range from 0 to 64 bytes. A pass means the outputs agreed on those inputs. They are public development fixtures once released. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Base and trained model scores are pending.
+Both suites are development data. Final scoring needs fresh functions held out from training and development, with every compiler variant of a source in the same split. Training and final model measurements are pending.
 
 ## Acknowledgment
 

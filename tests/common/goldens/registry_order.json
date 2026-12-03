@@ -841,7 +841,9 @@
    "rms_norm_offset": 0.0,
    "rms_norm_kernel": "native",
    "gated_rms_norm": [],
-   "glu_mlp": [],
+   "glu_mlp": [
+    "Lfm3MLP"
+   ],
    "causal_lm": [],
    "fp32_logits": false,
    "router_aux_loss_in_head": false,
@@ -849,7 +851,8 @@
    "flce_default": false,
    "remote_classes": [
     "Lfm3RMSNorm",
-    "Lfm3ForCausalLM"
+    "Lfm3ForCausalLM",
+    "Lfm3MLP"
    ],
    "delegates_to_upstream": false,
    "upstream_off": []

@@ -8,7 +8,7 @@ python scripts/training/sft.py examples/sft/lfm3/lfm3-1.7b-ultrachat.yaml --outp
 
 Keep `trust_remote_code: true` and the pinned revision when training or comparing checkpoints. Liquid's implementation supports the release's width-seven convolution during training and applies partial rotary embeddings in the full-attention layers. [LiquidAI modeling code](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/1da06bec6a819da10b54c67e5c90972b46d81871/modeling_lfm3.py)
 
-The recipe enables Halo's fused RMSNorm and uses the release's loss. The normalization rounds back to the activation dtype before multiplying by the learned weight. The [Liger coverage table](../optimization/liger-kernels.md) lists the kernel roles. Full-model GPU validation and step-time measurements are pending.
+The recipe uses the release's RMSNorm and loss. With `use_liger_kernel: true`, Halo fuses SiLU and the gate product between the three MLP projections on contiguous BF16 CUDA tensors. It rounds the SiLU result to BF16 before the product and rounds the incoming activation gradient before the SiLU derivative. Set `swiglu: false` in `liger_kernel_config` to use the release MLP. [Liger coverage](../optimization/liger-kernels.md)
 
 ## Step-time comparison
 
@@ -18,4 +18,4 @@ Run one packed FineWeb-Edu point from a clone of the competition branch with its
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-1k-b1 --seq 1024 --batch 1
 ```
 
-The driver exports the manifest's base commit and bakes the dataset once. It runs both checkouts on the same rows, writes the per-launch logs and records median seconds per step and loss checks in `comparison.json`.
+Add `--attention flash_attention_2` to use FlashAttention 2 on both revisions. The driver exports the manifest's base commit and bakes the dataset once. It runs both checkouts on the same rows, writes the per-launch logs and records median seconds per step and loss checks in `comparison.json`.

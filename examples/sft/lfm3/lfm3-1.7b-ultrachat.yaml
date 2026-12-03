@@ -5,6 +5,7 @@ attn_implementation: sdpa
 
 use_liger_kernel: true
 liger_kernel_config:
+  rms_norm: false
   cross_entropy: false
 
 dataset:

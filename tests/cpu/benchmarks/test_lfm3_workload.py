@@ -71,7 +71,8 @@ def test_rejects_dropped_tokens_ranks_steps_digests_and_losses():
     assert recording_problems(full | {"losses": [float("nan"), 0.5]}, 2, 16, "shared") == ["losses"]
 
 
-def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path):
+@pytest.mark.parametrize("attention", [None, "flash_attention_2"])
+def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention):
     model = tmp_path / "model"
     model.mkdir()
     (model / "modeling_lfm3.py").write_text("# fixture")
@@ -88,11 +89,11 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path):
         return compare.FITS
 
     monkeypatch.setattr(compare, "run_launch", prepare)
-    path, _, data = compare._prepare(tmp_path, tmp_path, Point(16, 1), 2, 2, {})
+    path, _, data = compare._prepare(tmp_path, tmp_path, Point(16, 1), 2, 2, {}, attention)
     recipe = yaml.safe_load(path.read_text())
     assert recipe["model_name_or_path"] == str(model)
-    assert recipe["use_liger_kernel"] and recipe["liger_kernel_config"] == {"cross_entropy": False}
-    assert recipe["attn_implementation"] == "sdpa"
+    assert recipe["use_liger_kernel"] and recipe["liger_kernel_config"] == {"cross_entropy": False, "rms_norm": False}
+    assert recipe["attn_implementation"] == (attention or "sdpa")
     assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
 
 

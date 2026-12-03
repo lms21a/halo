@@ -38,7 +38,7 @@ class LigerFamilySpec:
     # under the same `rms_norm` flag. A grouped gated norm is a different function and must not be listed.
     gated_rms_norm: tuple[str, ...] = ()
     # MLP classes whose forward is exactly `down(act(gate(x)) * up(x))` over `gate_proj`/`up_proj`/
-    # `down_proj`. A clamped, scaled or differently-named GLU must not be listed.
+    # `down_proj`. LFM3's adapter calls w1/w3/w2 and preserves its intermediate BF16 rounding.
     glu_mlp: tuple[str, ...] = ()
     # `*ForCausalLM` classes whose forward the generic fused loss reproduces exactly.
     causal_lm: tuple[str, ...] = ()
@@ -324,7 +324,8 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         modeling_module="transformers.models.lfm3.modeling_lfm3",
         rms_norm=("Lfm3RMSNorm",),
         rms_norm_kernel="native",
-        remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM"),
+        glu_mlp=("Lfm3MLP",),
+        remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM", "Lfm3MLP"),
     ),
     # Cohere 2, dense and MoE. `Cohere2LayerNorm` (mean-subtracting, no bias parameter) fits neither LigerRMSNorm nor,
     # without a materialized bias, LigerLayerNorm; the MoE family builds it when `rms_norm_eps` is null and a

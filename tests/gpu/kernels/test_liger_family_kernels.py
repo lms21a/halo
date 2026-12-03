@@ -17,6 +17,7 @@ from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 from halo.distributed.expert_parallel.config import EPConfig
 from halo.distributed.expert_parallel.parallelize import apply_ep_layers
+from halo.kernels.bf16_swiglu import bf16_swiglu
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from tests.common.ep_reference import compare_grad, ep_layers
 from tests.common.harness import gpu_test_main, record_check
@@ -265,6 +266,23 @@ def _check_glu_mlps(spec, originals, device) -> None:
         _compare(name, _fwd_bwd(reference_mlp, x), _fwd_bwd(patched_mlp, x), TOL_GLU_BF16)
 
 
+def _check_swiglu_rounding(device):
+    shape = (37, 255)
+    gate, up = (torch.randn(shape, device=device, dtype=torch.bfloat16, requires_grad=True) for _ in range(2))
+    dy = torch.randn(*reversed(shape), device=device, dtype=torch.bfloat16).T
+    original = (gate.detach().clone(), up.detach().clone(), dy.clone())
+    expected = torch.nn.functional.silu(gate) * up
+    expected_grads = torch.autograd.grad(expected, (gate, up), dy)
+    actual = bf16_swiglu(gate, up)
+    torch.testing.assert_close(actual, expected, atol=0, rtol=0)
+    for retain in (True, False):
+        grads = torch.autograd.grad(actual, (gate, up), dy, retain_graph=retain)
+        for ref, value in zip(expected_grads, grads, strict=True):
+            torch.testing.assert_close(value, ref, atol=0, rtol=0)
+    for ref, value in zip(original, (gate, up, dy), strict=True):
+        torch.testing.assert_close(value, ref, atol=0, rtol=0)
+
+
 def _loss_and_grads(model, input_ids) -> tuple[float, dict[str, torch.Tensor]]:
     model.train()
     output = model(input_ids=input_ids, labels=input_ids.clone())
@@ -463,6 +481,7 @@ def run(ctx) -> dict:
         )
 
     log("\n--- fused GLU MLP ---")
+    record_check(checks, "swiglu_bf16_rounding", lambda: _check_swiglu_rounding(ctx.device))
     for spec in NATIVE_SPECS:
         if spec.glu_mlp:
             record_check(

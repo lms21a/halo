@@ -38,7 +38,7 @@ def _write(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def _prepare(base, out, point, steps, documents, environment):
+def _prepare(base, out, point, steps, documents, environment, attention=None):
     source = yaml.safe_load(RECIPE.read_text())
     repo_id, revision = source["model_name_or_path"], source["model_revision"]
     hub_cache = Path(HF_HUB_CACHE).expanduser().resolve()
@@ -88,7 +88,7 @@ def _prepare(base, out, point, steps, documents, environment):
         "model_name_or_path": model,
         "model_revision": revision,
         "trust_remote_code": True,
-        "attn_implementation": source["attn_implementation"],
+        "attn_implementation": attention or source["attn_implementation"],
         "use_liger_kernel": source["use_liger_kernel"],
         "liger_kernel_config": source["liger_kernel_config"],
         "bf16": True,
@@ -138,6 +138,9 @@ def main():
     parser.add_argument(
         "--out", type=Path, required=True, help="New directory on mounted scratch, outside the checkout."
     )
+    parser.add_argument(
+        "--attention", choices=("sdpa", "flash_attention_2"), help="Attention backend on both revisions."
+    )
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--steps", type=int, default=10)
@@ -175,7 +178,7 @@ def main():
         "REF_SIGNALS": "",
     }
     point = Point(args.seq, args.batch)
-    config, model, data = _prepare(base, out, point, args.steps, args.documents, env)
+    config, model, data = _prepare(base, out, point, args.steps, args.documents, env, args.attention)
     report = {
         "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
         "base_commit": baseline,

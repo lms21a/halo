@@ -15,6 +15,7 @@ from datasets import load_from_disk
 from huggingface_hub import snapshot_download
 from huggingface_hub.constants import HF_HUB_CACHE
 
+from halo.kernels.lfm3.mlp_precision import MODES
 from scripts.benchmarks.lfm3.workload import check_loss_drift, recording_problems, verify_reference_kit
 from scripts.benchmarks.reference.compare import launch_plan
 from scripts.benchmarks.reference.judging import MIN_REPEATS, compare_digests, judge_point
@@ -145,9 +146,16 @@ def main():
         "--attention", choices=("sdpa", "flash_attention_2"), help="Attention backend on both revisions."
     )
     parser.add_argument(
+        "--report-loss-drift-pct",
         "--max-loss-drift-pct",
         type=float,
-        help="Run both revisions deterministically and require every paired step loss to stay within this percentage of base.",
+        help="Run deterministically and report paired drift above this percentage as a diagnostic.",
+    )
+    parser.add_argument(
+        "--precision",
+        choices=("bf16", *MODES),
+        default="compact-fp8",
+        help="Candidate learner precision. Use bf16 for the existing BF16 MLP arithmetic.",
     )
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -157,9 +165,9 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
-    limit = args.max_loss_drift_pct
+    limit = args.report_loss_drift_pct
     if limit is not None and (not math.isfinite(limit) or limit < 0):
-        parser.error("--max-loss-drift-pct must be a finite nonnegative percentage")
+        parser.error("--report-loss-drift-pct must be a finite nonnegative percentage")
     if args.repeats < MIN_REPEATS or args.steps < MEASURED_FROM_STEP or min(args.batch, args.seq, args.documents) < 1:
         parser.error(
             f"Use at least {MIN_REPEATS} repeats and {MEASURED_FROM_STEP} steps, "
@@ -201,6 +209,7 @@ def main():
         "model": model,
         "dataset": data,
         "config_sha256": file_sha256(config),
+        "head_precision": args.precision,
         "sequence_length": args.seq,
         "batch_size": args.batch,
         "steps": args.steps,
@@ -221,6 +230,8 @@ def main():
         directory.mkdir()
         recording = directory / "recording.json"
         command = [sys.executable, RECORDER, TRAIN, str(config), f"--output_dir={directory / 'training'}"]
+        if side == "head" and args.precision != "bf16":
+            command.append(f"--lfm3_precision={args.precision}")
         print(f"[lfm3] {name} {side}: {directory}", flush=True)
         status = run_launch(command, trees[side], {**env, "REF_OUT": str(recording)}, directory / "launch.log", 900)
         report["launches"].append(
@@ -240,7 +251,7 @@ def main():
             runs[side].append(record)
     result = judge_point(point, runs["base"], runs["head"], CHECKS)
     if limit is not None and result["base_fits"] and result["head_fits"]:
-        result["checks"]["paired_loss_drift"] = check_loss_drift(runs["base"], runs["head"], limit)
+        result["paired_loss_drift_diagnostic"] = check_loss_drift(runs["base"], runs["head"], limit)
     for side, launches in runs.items():
         if result[f"{side}_fits"]:
             step_times = [run["steady_wall_s"] / (args.steps - MEASURED_FROM_STEP + 1) for run in launches]

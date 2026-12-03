@@ -53,7 +53,7 @@ def run(ctx):
         {"role": "user", "content": "What is two plus two?"},
         {"role": "assistant", "content": "Two plus two equals four."},
     ]
-    rows = Dataset.from_dict({recipe["conversation_field"]: [conversation] * 8})
+    rows = Dataset.from_dict({recipe["conversation_field"]: [conversation] * 32})
     DatasetDict({"train": rows, "test": rows.select([0])}).save_to_disk(str(scratch / "data"))
     output = scratch / "output"
     recipe.update(
@@ -78,6 +78,26 @@ def run(ctx):
     launch = run_launch(launch_command("sft", config_path, nproc=1, port=None, overrides=[]))
     launch.check_returncode()
 
+    # Wrapped text gives the precision warmup a fixed token count and exercises the SFT argument.
+    precision_recipe = {
+        **recipe,
+        "packing": True,
+        "packing_strategy": "wrapped",
+        "eval_packing": False,
+        "train_on_completions_only": False,
+        "lfm3_precision": "compact-fp8",
+        "gradient_accumulation_steps": 1,
+        "max_steps": 2,
+        "save_strategy": "no",
+        "output_dir": str(scratch / "precision-output"),
+        "train_sampling_strategy": "sequential",
+    }
+    precision_recipe.pop("assistant_message_template")
+    precision_path = scratch / "precision.yaml"
+    precision_path.write_text(yaml.safe_dump(precision_recipe))
+    precision = run_launch(launch_command("sft", precision_path, nproc=1, port=None, overrides=[]))
+    precision.check_returncode()
+
     checkpoint = checkpoint_dir(output, 3)
     steps = logged_steps(checkpoint)
     trained, info = AutoModelForCausalLM.from_pretrained(
@@ -85,6 +105,7 @@ def run(ctx):
     )
     return {
         "checks": {
+            "trained_with_compact_precision": "Installed LFM3 learner precision mode compact-fp8" in precision.stdout,
             "applied_release_liger": "Liger Kernel applied to remote modeling module" in launch.stdout,
             "all_steps_finite": all(math.isfinite(step["loss"]) for step in steps),
             "loss_fell_on_repeated_row": len(steps) == 3 and 0 < steps[-1]["loss"] < steps[0]["loss"],

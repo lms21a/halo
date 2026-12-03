@@ -1,0 +1,136 @@
+"""Compact learner activations and tensor-scaled E4M3 matrix operands on SM89."""
+
+import torch
+import triton
+import triton.language as tl
+from triton.language.extra.cuda.libdevice import rint
+
+
+@triton.jit
+def _compress(X, Q, S, N, GROUP: tl.constexpr, ROWS: tl.constexpr):
+    row = tl.program_id(0) * ROWS + tl.arange(0, ROWS)
+    i = row[:, None] * GROUP + tl.arange(0, GROUP)[None, :]
+    x = tl.load(X + i, i < N, other=0.0).to(tl.float32)
+    scale = tl.maximum(tl.max(tl.abs(x), 1) / 127.0, 1.0e-30)
+    tl.store(Q + i, rint(x / scale[:, None]).to(tl.int8), i < N)
+    tl.store(S + row, scale, row * GROUP < N)
+
+
+@triton.jit
+def _expand(Q, S, X, N, GROUP: tl.constexpr, BLOCK: tl.constexpr):
+    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    q = tl.load(Q + i, i < N, other=0.0).to(tl.float32)
+    scale = tl.load(S + i // GROUP, i < N, other=0.0)
+    tl.store(X + i, q * scale, i < N)
+
+
+def compress_bf16(x):
+    n = x.numel()
+    q = torch.empty_like(x, dtype=torch.int8)
+    scale = x.new_empty(triton.cdiv(n, 128), dtype=torch.float32)
+    _compress[(triton.cdiv(n, 16 * 128),)](x, q, scale, n, 128, 16)
+    return q, scale
+
+
+def expand_bf16(q, scale):
+    x = torch.empty_like(q, dtype=torch.bfloat16)
+    _expand[(triton.cdiv(q.numel(), 1024),)](q, scale, x, q.numel(), 128, 1024)
+    return x
+
+
+@triton.jit
+def _absolute_maximum(X, PARTIAL, N, BLOCK: tl.constexpr):
+    i = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    x = tl.load(X + i, i < N, other=0.0).to(tl.float32)
+    maximum = tl.max(tl.abs(x), 0)
+    invalid = tl.sum(((x != x) | (tl.abs(x) == float("inf"))).to(tl.int32), 0)
+    tl.store(PARTIAL + tl.program_id(0), tl.where(invalid != 0, float("nan"), maximum))
+
+
+@triton.jit
+def _scale_from_maxima(PARTIAL, SCALE, N, BLOCK: tl.constexpr):
+    i = tl.arange(0, BLOCK)
+    x = tl.load(PARTIAL + i, i < N, other=0.0)
+    maximum = tl.max(x, 0)
+    scale = tl.where(maximum == 0.0, 1.0, tl.maximum(maximum / 448.0, 1.0e-38))
+    tl.store(SCALE, tl.where(tl.sum((x != x).to(tl.int32), 0) != 0, float("nan"), scale))
+
+
+def scale_from_maxima(partial):
+    if partial.numel() > 65536:
+        partial = partial.amax().reshape(1)
+    scale = partial.new_empty(1)
+    _scale_from_maxima[(1,)](partial, scale, partial.numel(), triton.next_power_of_2(partial.numel()), num_warps=8)
+    return scale
+
+
+def tensor_scale(x):
+    partial = x.new_empty(triton.cdiv(x.numel(), 4096), dtype=torch.float32)
+    _absolute_maximum[(partial.numel(),)](x, partial, x.numel(), 4096, num_warps=8)
+    return scale_from_maxima(partial)
+
+
+@triton.jit
+def _convert(
+    X,
+    ROW,
+    COLUMN,
+    SCALE,
+    T,
+    WIDTH: tl.constexpr,
+    PADDED_T,
+    STORE_ROW: tl.constexpr,
+    STORE_COLUMN: tl.constexpr,
+    BT: tl.constexpr,
+    BC: tl.constexpr,
+):
+    t = tl.program_id(0) * BT + tl.arange(0, BT)
+    c = tl.program_id(1) * BC + tl.arange(0, BC)
+    valid = (t[:, None] < T) & (c[None, :] < WIDTH)
+    x = tl.load(X + t[:, None] * WIDTH + c[None, :], valid, other=0.0).to(tl.float32)
+    q = (x / tl.load(SCALE)).to(tl.float8e4nv)
+    if STORE_ROW:
+        tl.store(ROW + t[:, None] * WIDTH + c[None, :], q, valid)
+    if STORE_COLUMN:
+        stride = tl.multiple_of(PADDED_T, 32)
+        tl.store(
+            COLUMN + c[:, None] * stride + t[None, :], tl.trans(q), (c[:, None] < WIDTH) & (t[None, :] < PADDED_T)
+        )
+
+
+def quantize(x, *, row=True, column=False, scale=None):
+    """One conversion for both GEMM layouts. Only the transposed reduction axis has zero padding."""
+    x = x.contiguous()
+    tokens, width = x.shape
+    padded = triton.cdiv(tokens, 32) * 32
+    if scale is None:
+        scale = tensor_scale(x)
+    rows = torch.empty_like(x, dtype=torch.float8_e4m3fn) if row else None
+    columns = x.new_empty((width, padded), dtype=torch.float8_e4m3fn) if column else None
+    _convert[(triton.cdiv(padded, 32), triton.cdiv(width, 128))](
+        x,
+        rows if row else scale,
+        columns if column else scale,
+        scale,
+        tokens,
+        width,
+        padded,
+        row,
+        column,
+        32,
+        128,
+        num_warps=4,
+    )
+    return (rows, scale), (columns, scale)
+
+
+def scaled_mm(left, right):
+    a, a_scale = left
+    b, b_scale = right
+    return torch._scaled_mm(a, b.T, scale_a=a_scale, scale_b=b_scale, out_dtype=torch.bfloat16, use_fast_accum=False)
+
+
+def backward_weight(weight):
+    """Transpose the current BF16 weight into the dX GEMM layout."""
+    _, (columns, scale) = quantize(weight, row=False, column=True)
+    return columns[:, : weight.size(0)], scale

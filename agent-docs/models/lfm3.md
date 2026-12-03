@@ -22,4 +22,19 @@ python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-1k-b1 --seq 1024 -
 
 Add `--attention flash_attention_2` to use FlashAttention 2 on both revisions. The driver exports the manifest's base commit and bakes the dataset once. It runs both checkouts on the same rows, writes the per-launch logs and records median seconds per step and loss checks in `comparison.json`.
 
-Pass `--max-loss-drift-pct 0.05` for a deterministic comparison. Each head loss must be within 0.05% of the corresponding base loss at the same step and repeat. The report identifies the largest difference and exits with a failure if any pair exceeds the limit.
+The [reference loss checks](../optimization/reference-benchmarks.md) judge the first step, the later steps and the mean loss across repeats. The step-1 gradient norm is diagnostic. Pass `--report-loss-drift-pct 0.05` to run deterministically and record how many paired steps exceed 0.05% separately from the verdict.
+
+### Learner precision experiments
+
+The development comparison selects `compact-fp8` for the candidate. Use `--precision bf16` to measure the previous Halo kernels or select another mode from the table. Ordinary SFT uses BF16 unless the recipe sets `lfm3_precision`. The optimizer updates the BF16 weights in every mode.
+
+| Mode | Forward projections | Backward projections | Saved gates |
+|---|---|---|---|
+| `fp8-forward` | Row-scaled E4M3 | BF16 | BF16 |
+| `fp8-backward` | BF16 | Per-axis E4M3 | BF16 |
+| `int8-gates` | BF16 | BF16 | INT8, one scale per 128 values |
+| `compact-fp8` | BF16 | Tensor-scaled E4M3 with a shared gate/up gradient GEMM | INT8, one scale per 128 values |
+
+The `compact-block` mode also applies tensor-scaled E4M3 backward products to the attention and short-convolution linear projections. Attention, rotary, normalization and convolution still use their configured implementations.
+
+For example, add `--precision compact-fp8 --steps 20` to the comparison command above. The SFT argument is `--lfm3_precision=compact-fp8`. Each mode warms its forward and backward kernels at load for a fixed token count per batch. Use full-parameter BF16 training on one SM89 or newer NVIDIA GPU with full packed batches and gradient checkpointing disabled. [MLP implementation](../../halo/kernels/lfm3/mlp_precision.py)

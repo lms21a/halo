@@ -615,6 +615,9 @@ MANIFEST: dict[str, TestSpec] = {
     "kernels/test_liger_routed_experts.py": TestSpec(
         nproc=1, markers=("gpu", "core", "1gpu", "moe", "qwen3"), timeout=600
     ),
+    "kernels/test_lfm3_precision.py": TestSpec(
+        nproc=1, markers=("gpu", "full", "1gpu"), launcher="python", timeout=300
+    ),
     "kernels/test_liger_rope_repeated_calls.py": TestSpec(
         nproc=1, markers=("gpu", "core", "1gpu", "qwen3"), timeout=300
     ),

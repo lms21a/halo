@@ -327,6 +327,11 @@ class SFTScriptArguments(
 ):
     PROJECT_NAME: ClassVar[str] = "sft-tuning"
 
+    lfm3_precision: str | None = field(
+        default=None,
+        metadata={"help": "Experimental SimplePT learner precision mode for fixed-size LFM3 packs on one GPU."},
+    )
+
     # SFT does not generate during eval by default (the preference/GRPO trainers do).
     generate_eval_examples: bool = field(default=False, metadata={"help": "Generate text examples during evaluation."})
     train_on_last_assistant_only: bool = field(

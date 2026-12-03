@@ -36,3 +36,30 @@ def recording_problems(record, steps, tokens_per_step, config_sha256):
     if len(losses) != steps or not all(loss is not None and math.isfinite(loss) for loss in losses):
         problems.append("losses")
     return problems
+
+
+def check_loss_drift(base_runs, head_runs, limit_pct):
+    """Compare each recorded optimizer step to the same step and repeat on the base."""
+    worst = None
+    violations = 0
+    for repeat, (base, head) in enumerate(zip(base_runs, head_runs, strict=True), start=1):
+        for step, (ref, value) in enumerate(zip(base["losses"], head["losses"], strict=True), start=1):
+            delta = abs(value - ref)
+            drift = 100 * delta / abs(ref) if ref else (0.0 if delta == 0 else math.inf)
+            if drift > limit_pct:
+                violations += 1
+            if worst is None or drift > worst[0]:
+                worst = (drift, repeat, step, ref, value)
+    if worst is None:
+        raise ValueError("A loss drift check needs at least one paired loss")
+    drift, repeat, step, ref, value = worst
+    return {
+        "limit_pct": limit_pct,
+        "max_pct": drift if math.isfinite(drift) else None,
+        "worst_repeat": repeat,
+        "worst_step": step,
+        "base_loss": ref,
+        "head_loss": value,
+        "violations": violations,
+        "pass": violations == 0,
+    }

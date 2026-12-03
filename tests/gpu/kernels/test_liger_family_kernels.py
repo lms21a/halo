@@ -9,6 +9,7 @@ not be the stock module. Cohere's ``logit_scale`` fold is exact only because ``(
 import importlib
 import inspect
 import time
+from types import SimpleNamespace
 
 import torch
 from liger_kernel.transformers.swiglu import LigerExperts
@@ -18,6 +19,7 @@ from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 from halo.distributed.expert_parallel.config import EPConfig
 from halo.distributed.expert_parallel.parallelize import apply_ep_layers
 from halo.kernels.bf16_swiglu import bf16_swiglu
+from halo.kernels.lfm3_rope import patch_lfm3_rotary
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from tests.common.ep_reference import compare_grad, ep_layers
 from tests.common.harness import gpu_test_main, record_check
@@ -360,6 +362,41 @@ def _check_ep_shared_expert(model_type, tiny, stock, device) -> None:
     assert compared[worst_cos][1] > GRAD_COS_MIN, f"{worst_cos} gradient diverged (cos={compared[worst_cos][1]:.5f})"
 
 
+def _check_lfm3_rope(device):
+    def reference(q, k, cos, sin, unsqueeze_dim=1):
+        def rotate(x):
+            left, right = x.float().chunk(2, dim=-1)
+            return (
+                x.float() * cos.unsqueeze(unsqueeze_dim).float()
+                + torch.cat((-right, left), dim=-1) * sin.unsqueeze(unsqueeze_dim).float()
+            ).to(x.dtype)
+
+        return rotate(q), rotate(k)
+
+    module = SimpleNamespace(apply_rotary_pos_emb=reference)
+    patch_lfm3_rotary(module, upcast=True)
+    torch.manual_seed(SEED)
+    for tables in (1, 2):
+        q, k = (
+            torch.randn(2, 17, heads, 64, device=device, dtype=torch.bfloat16).transpose(1, 2).requires_grad_()
+            for heads in (8, 2)
+        )
+        angle = torch.randn(tables, 17, 32, device=device)
+        angle[..., 16:] = 0
+        angle = torch.cat((angle, angle), dim=-1)
+        cos, sin = angle.cos().bfloat16(), angle.sin().bfloat16()
+        prev = q.clone(), k.clone()
+        dy = (torch.randn_like(q), torch.randn_like(k))
+        ref = reference(q, k, cos, sin)
+        actual = module.apply_rotary_pos_emb(q, k, cos, sin)
+        assert type(actual[0].grad_fn).__name__ == "_RotaryBackward"
+        expected = torch.autograd.grad(ref, (q, k), dy)
+        for retain in (True, False):
+            grad = torch.autograd.grad(actual, (q, k), dy, retain_graph=retain)
+            for got, want in zip((*actual, *grad, q, k), (*ref, *expected, *prev), strict=True):
+                torch.testing.assert_close(got, want, atol=0, rtol=0)
+
+
 def _check_rope(spec, device) -> None:
     """On the `[batch, heads, seq, head_dim]` layout: a kernel expecting another would rotate the wrong axis at the
     right shape."""
@@ -491,6 +528,7 @@ def run(ctx) -> dict:
             )
 
     log("\n--- RoPE ---")
+    record_check(checks, "lfm3_partial_rope", lambda: _check_lfm3_rope(ctx.device))
     for spec in NATIVE_SPECS:
         if spec.rope:
             record_check(checks, f"rope[{spec.model_types[0]}]", lambda spec=spec: _check_rope(spec, ctx.device))

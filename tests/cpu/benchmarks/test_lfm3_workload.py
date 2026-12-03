@@ -9,7 +9,7 @@ from datasets import Dataset
 
 from scripts.before_training.prepare_dataset import parse_args
 from scripts.benchmarks.lfm3 import compare
-from scripts.benchmarks.lfm3.workload import recording_problems, verify_reference_kit
+from scripts.benchmarks.lfm3.workload import check_loss_drift, recording_problems, verify_reference_kit
 from scripts.benchmarks.reference.provenance import KIT_PATH, REQUIRED_KIT_FILES
 from scripts.benchmarks.reference.rows import Point
 
@@ -71,8 +71,20 @@ def test_rejects_dropped_tokens_ranks_steps_digests_and_losses():
     assert recording_problems(full | {"losses": [float("nan"), 0.5]}, 2, 16, "shared") == ["losses"]
 
 
-@pytest.mark.parametrize("attention", [None, "flash_attention_2"])
-def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention):
+def test_loss_drift_compares_every_step_in_its_own_repeat():
+    base = [{"losses": [1.0, 0.0]}, {"losses": [2.0, 4.0]}]
+    head = [{"losses": [1.0, 0.0]}, {"losses": [2.0, 3.99]}]
+    verdict = check_loss_drift(base, head, 0.05)
+    assert not verdict["pass"] and verdict["violations"] == 1
+    assert (verdict["worst_repeat"], verdict["worst_step"]) == (2, 2)
+    assert verdict["max_pct"] == pytest.approx(0.25)
+    assert check_loss_drift(base, base, 0)["pass"]
+    head[0]["losses"][1] = 0.00001
+    assert check_loss_drift(base, head, 0.05)["max_pct"] is None
+
+
+@pytest.mark.parametrize(("attention", "deterministic"), [(None, False), ("flash_attention_2", True)])
+def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention, deterministic):
     model = tmp_path / "model"
     model.mkdir()
     (model / "modeling_lfm3.py").write_text("# fixture")
@@ -89,11 +101,14 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
         return compare.FITS
 
     monkeypatch.setattr(compare, "run_launch", prepare)
-    path, _, data = compare._prepare(tmp_path, tmp_path, Point(16, 1), 2, 2, {}, attention)
+    path, _, data = compare._prepare(
+        tmp_path, tmp_path, Point(16, 1), 2, 2, {}, attention, deterministic=deterministic
+    )
     recipe = yaml.safe_load(path.read_text())
     assert recipe["model_name_or_path"] == str(model)
     assert recipe["use_liger_kernel"] and recipe["liger_kernel_config"] == {"cross_entropy": False, "rms_norm": False}
     assert recipe["attn_implementation"] == (attention or "sdpa")
+    assert recipe.get("full_determinism", False) is deterministic
     assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
 
 

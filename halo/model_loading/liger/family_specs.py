@@ -47,8 +47,7 @@ class LigerFamilySpec:
     # The head adds the router aux loss after the projection the fused loss replaces, so the fused forward refuses
     # `output_router_logits`; a head that only forwards the flag passes it through.
     router_aux_loss_in_head: bool = False
-    # Whether Liger's generic rotary computes this family's `apply_rotary_pos_emb`. False for every
-    # partial, interleaved, mrope, YARN or per-layer-type rotary.
+    # Whether the toolkit serves this rotary. LFM3 encodes its partial rotation in full-width cos/sin tables.
     rope: bool = False
     # True mirrors Liger's own loss default (FLCE on, CE off), for a vocab whose logits plane binds memory.
     flce_default: bool = False
@@ -325,6 +324,7 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         rms_norm=("Lfm3RMSNorm",),
         rms_norm_kernel="native",
         glu_mlp=("Lfm3MLP",),
+        rope=True,
         remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM", "Lfm3MLP"),
     ),
     # Cohere 2, dense and MoE. `Cohere2LayerNorm` (mean-subtracting, no bias parameter) fits neither LigerRMSNorm nor,

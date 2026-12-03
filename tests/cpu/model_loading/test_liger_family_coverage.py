@@ -484,9 +484,8 @@ print("FAILURES:" + "|".join(failures))
 
 
 @pytest.mark.parametrize("spec", [s for s in NATIVE_SPECS if s.rope], ids=lambda s: s.model_types[0])
-def test_rope_is_only_declared_where_the_rotary_is_ligers(spec):
-    """Liger's rotary rotates the full head_dim; partial, GPT-J interleaved and per-layer-type rotaries compute a
-    different function."""
+def test_declared_rotaries_take_query_key_and_full_width_tables(spec):
+    """A sliced or interleaved rotary needs a different kernel. LFM3 encodes its identity tail in the tables."""
     family_rope = importlib.import_module(spec.modeling_module).apply_rotary_pos_emb
     source = inspect.getsource(family_rope)
     assert "rotary_dim" not in source, f"{spec.model_types[0]} gained a partial rotary; rope must go back off"

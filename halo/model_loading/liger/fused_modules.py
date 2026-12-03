@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import sys
 from collections.abc import Callable
 from types import MethodType, ModuleType
 
@@ -14,6 +15,7 @@ from liger_kernel.transformers.rope import liger_rotary_pos_emb
 
 from halo.kernels.bf16_swiglu import bf16_swiglu
 from halo.kernels.fused_glu import resolve_fused_glu_mul
+from halo.kernels.lfm3_rope import patch_lfm3_rotary, warm_lfm3_rotary
 from halo.model_loading.liger.cross_entropy import build_lce_forward
 from halo.model_loading.liger.family_specs import LigerFamilySpec
 from halo.models.gradient_checkpointing import patch_layer_forward
@@ -175,6 +177,29 @@ def _lfm3_glu_forward(self, x: torch.Tensor) -> torch.Tensor:
     return self.w2(bf16_swiglu(self.w1(x), self.w3(x)))
 
 
+def warm_lfm3_attention(model: nn.Module) -> None:
+    shapes = set()
+    for layer in model.modules():
+        if type(layer).__name__ != "Lfm3Attention":
+            continue
+        module = sys.modules[type(layer).__module__]
+        rotary = getattr(module, "apply_rotary_pos_emb", None)
+        upcast = getattr(rotary, "_halo_rotary_upcast", None)
+        if upcast is not None and layer.q_proj.weight.is_cuda:
+            width = layer.head_dim
+            shapes.add(
+                (
+                    layer.q_proj.weight.device,
+                    layer.q_proj.out_features // width,
+                    layer.k_proj.out_features // width,
+                    width,
+                    upcast,
+                )
+            )
+    for device, q_heads, k_heads, width, upcast in shapes:
+        warm_lfm3_rotary(device, q_heads, k_heads, width, upcast=upcast)
+
+
 def warm_lfm3_swiglu(model: nn.Module) -> None:
     devices = {
         module.w1.weight.device
@@ -234,9 +259,12 @@ def apply_fused_modules(module: ModuleType, spec: LigerFamilySpec, flags: dict) 
                 setattr(module, name, _fused_glu_mlp_class(original))
         patched.append(f"GLU({', '.join(spec.glu_mlp)})")
 
-    # Only where the spec declares the rotary is Liger's; under delegation the role is upstream's.
     if flags.get("rope") and spec.rope:
-        module.apply_rotary_pos_emb = liger_rotary_pos_emb
+        if spec.model_types == ("lfm3",):
+            patch_lfm3_rotary(module, upcast=module.__name__ != spec.modeling_module)
+            register_kernel_warmup(warm_lfm3_attention)
+        else:
+            module.apply_rotary_pos_emb = liger_rotary_pos_emb
         patched.append("RoPE")
 
     if flags.get("fused_linear_cross_entropy") and spec.causal_lm:

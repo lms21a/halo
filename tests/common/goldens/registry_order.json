@@ -847,7 +847,7 @@
    "causal_lm": [],
    "fp32_logits": false,
    "router_aux_loss_in_head": false,
-   "rope": false,
+   "rope": true,
    "flce_default": false,
    "remote_classes": [
     "Lfm3RMSNorm",

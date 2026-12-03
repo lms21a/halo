@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import os
 import statistics
 import sys
@@ -14,7 +15,7 @@ from datasets import load_from_disk
 from huggingface_hub import snapshot_download
 from huggingface_hub.constants import HF_HUB_CACHE
 
-from scripts.benchmarks.lfm3.workload import recording_problems, verify_reference_kit
+from scripts.benchmarks.lfm3.workload import check_loss_drift, recording_problems, verify_reference_kit
 from scripts.benchmarks.reference.compare import launch_plan
 from scripts.benchmarks.reference.judging import MIN_REPEATS, compare_digests, judge_point
 from scripts.benchmarks.reference.launching import DOES_NOT_FIT, FITS, run_launch
@@ -38,7 +39,7 @@ def _write(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def _prepare(base, out, point, steps, documents, environment, attention=None):
+def _prepare(base, out, point, steps, documents, environment, attention=None, *, deterministic=False):
     source = yaml.safe_load(RECIPE.read_text())
     repo_id, revision = source["model_name_or_path"], source["model_revision"]
     hub_cache = Path(HF_HUB_CACHE).expanduser().resolve()
@@ -118,6 +119,8 @@ def _prepare(base, out, point, steps, documents, environment, attention=None):
         "enable_efficiency_metrics": True,
         "output_dir": str(out / "training"),
     }
+    if deterministic:
+        recipe["full_determinism"] = True
     config = out / "sft.yaml"
     config.write_text(yaml.safe_dump(recipe, sort_keys=False))
     return (
@@ -141,6 +144,11 @@ def main():
     parser.add_argument(
         "--attention", choices=("sdpa", "flash_attention_2"), help="Attention backend on both revisions."
     )
+    parser.add_argument(
+        "--max-loss-drift-pct",
+        type=float,
+        help="Run both revisions deterministically and require every paired step loss to stay within this percentage of base.",
+    )
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--steps", type=int, default=10)
@@ -149,6 +157,9 @@ def main():
         "--documents", type=int, default=1024, help="Take this many documents from the pinned FineWeb-Edu shard."
     )
     args = parser.parse_args()
+    limit = args.max_loss_drift_pct
+    if limit is not None and (not math.isfinite(limit) or limit < 0):
+        parser.error("--max-loss-drift-pct must be a finite nonnegative percentage")
     if args.repeats < MIN_REPEATS or args.steps < MEASURED_FROM_STEP or min(args.batch, args.seq, args.documents) < 1:
         parser.error(
             f"Use at least {MIN_REPEATS} repeats and {MEASURED_FROM_STEP} steps, "
@@ -178,7 +189,11 @@ def main():
         "REF_SIGNALS": "",
     }
     point = Point(args.seq, args.batch)
-    config, model, data = _prepare(base, out, point, args.steps, args.documents, env, args.attention)
+    if limit is not None:
+        env["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
+    config, model, data = _prepare(
+        base, out, point, args.steps, args.documents, env, args.attention, deterministic=limit is not None
+    )
     report = {
         "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
         "base_commit": baseline,
@@ -224,6 +239,8 @@ def main():
         if name != "warmup":
             runs[side].append(record)
     result = judge_point(point, runs["base"], runs["head"], CHECKS)
+    if limit is not None and result["base_fits"] and result["head_fits"]:
+        result["checks"]["paired_loss_drift"] = check_loss_drift(runs["base"], runs["head"], limit)
     for side, launches in runs.items():
         if result[f"{side}_fits"]:
             step_times = [run["steady_wall_s"] / (args.steps - MEASURED_FROM_STEP + 1) for run in launches]

@@ -5,6 +5,7 @@ import triton
 import triton.language as tl
 from liger_kernel.ops.fused_linear_cross_entropy import fused_linear_cross_entropy_backward
 
+from halo.kernels.lfm3 import nvfp4
 from halo.kernels.lfm3 import tensor_fp8 as fp
 from halo.kernels.lfm3.ada import block_scaling as blocks
 from halo.kernels.lfm3.ada.matmul import pack, product
@@ -72,6 +73,8 @@ def _grad(
     IGNORE: tl.constexpr,
     BT: tl.constexpr,
     BC: tl.constexpr,
+    NVS=None,
+    NV: tl.constexpr = False,
 ):
     i = tl.program_id(0) * BT + tl.arange(0, BT)
     j = tl.program_id(1) * BC + tl.arange(0, BC)
@@ -91,10 +94,14 @@ def _grad(
         scale = tl.maximum(tl.max(tl.max(tl.abs(g), 1), 0) / 20.0, 1.0e-20)
         q = (g / scale).to(tl.float8e4nv)
         tl.store(SCT + tl.program_id(1) * (T // 128) + START // 128 + tl.program_id(0), scale)
-    tl.store(CT + j[:, None].to(tl.int64) * T + START + i[None, :], tl.trans(q), tl.trans(mask))
+    if NV:
+        scaled = g.to(tl.bfloat16).to(tl.float32) * (tl.load(COUNT) * 1024.0)
+        nvfp4.pack_tile(tl.trans(scaled), CT, NVS, j.to(tl.int64), i + START, T, BC, BT)
+    else:
+        tl.store(CT + j[:, None].to(tl.int64) * T + START + i[None, :], tl.trans(q), tl.trans(mask))
 
 
-def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024):
+def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *, use_nvfp4=False):
     t, h = x.shape
     v = w.size(0)
     if (
@@ -115,7 +122,7 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024):
     sg = (1.0 / 448.0) / count.reshape(1)
     qa, qb = cached_weight if cached_weight is not None else pack(w, row=True, column=True)
     logits = x.new_empty((min(chunk, t), v))
-    trans = x.new_empty((v, t), dtype=torch.float8_e4m3fn)
+    trans, nvscales = nvfp4.buffers(x, v, t) if use_nvfp4 else (x.new_empty((v, t), dtype=torch.float8_e4m3fn), None)
     scales = x.new_empty((v // 128, t // 128), dtype=torch.float32) if block_dw else None
     dx = torch.empty_like(x)
     dw = torch.empty_like(w)
@@ -165,11 +172,15 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024):
             ignore,
             bt,
             128,
+            nvscales,
+            use_nvfp4,
             num_warps=8 if block_dw else 4,
         )
         product((dg, sg), qb, dx[start:end])
         del dg
-    if block_dw:
+    if use_nvfp4:
+        dw = nvfp4.matmul((trans, nvscales), nvfp4.pack_transposed(x)).div_(count * 1024.0)
+    elif block_dw:
         xt, sx = blocks.pack(x, row=False, column=True)[1]
         blocks.block_product((trans, scales), (xt, sx), dw)
     else:
@@ -180,8 +191,8 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024):
 
 class VocabularyLoss(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, x, w, labels, block_dw, cached_weight):
-        loss, accuracy, dx, dw = head_loss(x, w, labels, block_dw, cached_weight)
+    def forward(ctx, x, w, labels, block_dw, cached_weight, use_nvfp4=False):
+        loss, accuracy, dx, dw = head_loss(x, w, labels, block_dw, cached_weight, use_nvfp4=use_nvfp4)
         ctx.save_for_backward(dx, dw)
         ctx.mark_non_differentiable(accuracy)
         return loss, accuracy
@@ -190,4 +201,4 @@ class VocabularyLoss(torch.autograd.Function):
     def backward(ctx, upstream, _accuracy):
         dx, dw = ctx.saved_tensors
         dx, dw, _ = fused_linear_cross_entropy_backward(upstream, dx, dw, None)
-        return dx, dw, None, None, None
+        return (dx, dw, None, None, None, None)[: len(ctx.needs_input_grad)]

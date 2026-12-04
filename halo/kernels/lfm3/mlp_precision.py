@@ -13,7 +13,7 @@ from halo.kernels.lfm3.compact_mlp import compact_swiglu
 from halo.kernels.lfm3.row_fp8 import forward_product, fp8_product, quantize_columns, quantize_rows
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, compress_bf16, expand_bf16, quantize, scaled_mm
 
-MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", "packed-int4")
+MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", "packed-int4", "nvfp4-backward")
 
 
 class _RowFP8Linear(torch.autograd.Function):
@@ -77,8 +77,8 @@ def _unpack_gate(saved):
 def _forward(mlp, mode, tokens, retain, fused_gate_up, scales, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
-    if mode == "packed-int4":
-        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales)
+    if mode in ("packed-int4", "nvfp4-backward"):
+        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales, mode == "nvfp4-backward")
     if mode in ("compact-fp8", "compact-block"):
         return compact_swiglu(
             x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain, fused_gate_up=fused_gate_up
@@ -133,13 +133,14 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
             raise ValueError("lfm3_fused_gate_up requires matching gate and up weights on the same device")
         retain = (index + 1) * count // depth != index * count // depth
         scales = None
-        if mode == "packed-int4":
+        if mode in ("packed-int4", "nvfp4-backward"):
             if torch.cuda.get_device_capability(weight.device) != (12, 0) or tokens % 128 or hidden % 128:
-                raise ValueError("packed-int4 requires SM120 and token and projection dimensions divisible by 128")
+                raise ValueError(f"{mode} requires SM120 and token and projection dimensions divisible by 128")
             scales = packed_swiglu_scales(weight)
         forward = partial(_forward, mlp, mode, tokens, retain, fused_gate_up, scales)
         _warm_and_bind(mlp, forward, weight, projections, tokens, warmed, retain=retain)
-        if mode == "compact-block":
+        quantized_conv = mode == "nvfp4-backward" and not hasattr(layer, "self_attn")
+        if mode == "compact-block" or quantized_conv:
             if hasattr(layer, "self_attn"):
                 operator = layer.self_attn
                 names = ("q_proj", "k_proj", "v_proj", "gate_proj", "o_proj")
@@ -158,9 +159,14 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
                     or not w.is_contiguous()
                     or any(dim % 16 for dim in w.shape)
                 ):
-                    raise ValueError(f"compact-block requires a trainable bias-free aligned BF16 linear for {name}")
+                    raise ValueError(f"{mode} requires a trainable bias-free aligned BF16 linear for {name}")
                 _warm_and_bind(
-                    projection, partial(_projection_forward, projection, tokens), w, (projection,), tokens, warmed
+                    projection,
+                    partial(_projection_forward, projection, tokens),
+                    w,
+                    (projection,),
+                    tokens,
+                    warmed,
                 )
 
 

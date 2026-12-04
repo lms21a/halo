@@ -15,6 +15,7 @@ from triton.language.extra.cuda.libdevice import rsqrt
 def _forward(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, Q=None):
     row = tl.program_id(0)
     lane = tl.arange(0, 32)
+    # PyTorch 2.11 accumulates four FP32 values per lane before reducing the 32 lane sums.
     a0 = tl.full((32,), 0.0, tl.float32)
     a1 = tl.full((32,), 0.0, tl.float32)
     a2 = tl.full((32,), 0.0, tl.float32)
@@ -44,6 +45,34 @@ def _forward(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, Q=None):
 
 
 @triton.jit
+def _rows(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, ROWS: tl.constexpr):
+    rows = tl.program_id(0) * ROWS + tl.arange(0, ROWS)
+    lane = tl.arange(0, 32)
+    a0 = tl.full((ROWS, 32), 0.0, tl.float32)
+    a1 = tl.full((ROWS, 32), 0.0, tl.float32)
+    a2 = tl.full((ROWS, 32), 0.0, tl.float32)
+    a3 = tl.full((ROWS, 32), 0.0, tl.float32)
+    for block in tl.static_range(H // 128):
+        ix = rows[:, None] * H + block * 128 + lane[None, :] * 4
+        x0 = tl.load(X + ix).to(tl.float32)
+        x1 = tl.load(X + ix + 1).to(tl.float32)
+        x2 = tl.load(X + ix + 2).to(tl.float32)
+        x3 = tl.load(X + ix + 3).to(tl.float32)
+        a0 = a0 + x0 * x0
+        a1 = a1 + x1 * x1
+        a2 = a2 + x2 * x2
+        a3 = a3 + x3 * x3
+    total = tl.sum(((a0 + a1) + a2) + a3, 1)
+    scale = rsqrt(total / H + EPS)
+    tl.store(RSTD + rows, scale)
+    c = tl.arange(0, H)
+    idx = rows[:, None] * H + c[None, :]
+    x = tl.load(X + idx).to(tl.float32)
+    normalized = (x * scale[:, None]).to(X.dtype.element_ty).to(tl.float32)
+    tl.store(Y + idx, normalized * tl.load(W + c)[None, :].to(tl.float32))
+
+
+@triton.jit
 def _square(X, Y, N: tl.constexpr, BLOCK: tl.constexpr):
     index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
     x = tl.load(X + index, index < N, other=0.0).to(tl.float32)
@@ -62,9 +91,23 @@ def _apply(X, W, RSTD, Y, N: tl.constexpr, H: tl.constexpr, BLOCK: tl.constexpr)
 
 class _LFM3RMSNorm(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, x, weight, eps):
+    def forward(ctx, x, weight, eps, fused_rows):
         source = x.contiguous()
         rows = source.numel() // source.shape[-1]
+        if (
+            fused_rows
+            and source.dtype == torch.bfloat16
+            and source.shape[-1] in (128, 2048)
+            and rows % 8 == 0
+            and torch.__version__.startswith("2.11.")
+        ):
+            output = torch.empty_like(source)
+            rstd = torch.empty(rows, device=source.device, dtype=torch.float32)
+            _rows[(rows // 8,)](
+                source, weight, output, rstd, source.shape[-1], eps, 8, num_warps=8, enable_fp_fusion=False
+            )
+            ctx.save_for_backward(source, weight, rstd)
+            return output
         if (
             source.dtype == torch.bfloat16
             and source.shape[-1] in (128, 2048)
@@ -107,22 +150,22 @@ class _LFM3RMSNorm(torch.autograd.Function):
             False,
             None,
         )
-        return dx.reshape_as(source), dw, None
+        return dx.reshape_as(source), dw, None, None
 
 
-def lfm3_rms_norm(x, weight, eps):
-    return _LFM3RMSNorm.apply(x, weight, eps)
+def lfm3_rms_norm(x, weight, eps, *, fused_rows=False):
+    return _LFM3RMSNorm.apply(x, weight, eps, fused_rows)
 
 
-def _packed_norm(module, original, rows, x):
+def _packed_norm(module, original, rows, fused_rows, x):
     if not module.training or not torch.is_grad_enabled():
         return original(x)
     if x.dtype != torch.bfloat16 or x.numel() != rows * module.weight.numel() or x.shape[-1] != module.weight.numel():
         raise ValueError("Fused LFM3 RMSNorm requires its warmed BF16 pack shape")
-    return lfm3_rms_norm(x, module.weight, module.variance_epsilon)
+    return lfm3_rms_norm(x, module.weight, module.variance_epsilon, fused_rows=fused_rows)
 
 
-def install_packed_rms_norm(model, tokens):
+def install_packed_rms_norm(model, tokens, *, fused_rows=False):
     """Warm one forward and backward for each hidden, query and key normalization shape."""
     if model.config.model_type != "lfm3" or torch.cuda.get_device_capability() != (12, 0) or tokens < 1:
         raise ValueError("Fused packed RMSNorm requires LFM3 on SM120 and a positive token count")
@@ -141,11 +184,11 @@ def install_packed_rms_norm(model, tokens):
             raise ValueError("Fused LFM3 RMSNorm requires a BF16 CUDA weight of width 128 or 2048")
         rows = tokens * heads.get(name.rsplit(".", 1)[-1], 1)
         shape = (rows, weight.numel())
-        forward = partial(_packed_norm, module, module.forward, rows)
+        forward = partial(_packed_norm, module, module.forward, rows, fused_rows)
         if shape not in warmed:
             with torch.inference_mode(False), torch.enable_grad(), torch.cuda.device(weight.device):
                 x = weight.new_ones(shape, requires_grad=True)
-                y = lfm3_rms_norm(x, weight, module.variance_epsilon)
+                y = lfm3_rms_norm(x, weight, module.variance_epsilon, fused_rows=fused_rows)
                 torch.autograd.grad(y, (x, weight), torch.ones_like(y))
             warmed.add(shape)
         module.forward = forward

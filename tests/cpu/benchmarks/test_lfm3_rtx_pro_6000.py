@@ -12,11 +12,11 @@ from scripts.benchmarks.lfm3.rtx_pro_6000 import comparison_flags
         (1024, 14, "compact-fp8", False),
         (2048, 1, "compact-fp8", False),
         (4096, 1, "compact-fp8", False),
-        (8192, 1, "packed-int4", False),
+        (8192, 1, "nvfp4-backward", False),
         (8192, 2, "compact-fp8", False),
-        (16384, 1, "packed-int4", False),
+        (16384, 1, "nvfp4-backward", False),
         (16384, 2, "compact-fp8", False),
-        (32768, 1, "packed-int4", False),
+        (32768, 1, "nvfp4-backward", False),
         (32768, 2, "compact-fp8", True),
         (65536, 1, "packed-int4", True),
         (65536, 2, "compact-fp8", True),
@@ -28,7 +28,7 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
     assert flags[flags.index("--precision") + 1] == precision
     assert "--gated-conv" in flags
     assert ("--checkpoint-attention" in flags) == checkpoint
-    assert ("--fused-rms-norm" in flags) == (precision == "packed-int4")
+    assert ("--fused-rms-norm" in flags) == (precision in ("packed-int4", "nvfp4-backward"))
     assert ("--fused-gate-up" in flags) == (precision == "compact-fp8")
     if (length, batch) == (65536, 1):
         assert flags[flags.index("--checkpoint-conv-layers") + 1] == "8"

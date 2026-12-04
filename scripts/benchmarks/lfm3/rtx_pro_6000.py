@@ -19,9 +19,12 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     if tokens <= 1024:
         return ["--precision", "bf16", "--gated-conv"]
     packed_mlp = batch_size == 1 and sequence_length in (8192, 16384, 32768, 65536)
+    precision = "compact-fp8"
+    if packed_mlp:
+        precision = "packed-int4" if sequence_length == 65536 else "nvfp4-backward"
     flags = [
         "--precision",
-        "packed-int4" if packed_mlp else "compact-fp8",
+        precision,
         "--gated-conv",
         "--fused-loss",
         "--fused-rms-norm" if packed_mlp else "--fused-gate-up",

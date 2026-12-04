@@ -67,7 +67,7 @@ from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
 from halo.kernels.lfm3.mlp_precision import install_mlp_precision
 from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
-from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks
+from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks, warm_packed_vocabulary
 from halo.model_loading.parallel.loader import resolve_policy_attn_implementation
 from halo.model_loading.parallel.model_source import probe_checkpoint
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
@@ -458,8 +458,14 @@ def main():
         if sft_config.gradient_checkpointing or args.gradient_checkpointing_plan != "off":
             raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
         tokens = sft_config.max_length * sft_config.per_device_train_batch_size
+        if args.lfm3_precision == "nvfp4-backward" and (
+            sft_config.per_device_train_batch_size != 1
+            or tokens not in (8192, 16384, 32768)
+            or args.lfm3_loss_chunk_multiplier is None
+        ):
+            raise ValueError("nvfp4-backward requires batch one, 8K, 16K or 32K tokens, and fused LFM3 loss")
         if args.lfm3_fused_rms_norm:
-            install_packed_rms_norm(model, tokens)
+            install_packed_rms_norm(model, tokens, fused_rows=args.lfm3_precision == "nvfp4-backward")
         if args.lfm3_gated_conv:
             install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
         if args.lfm3_checkpoint_attention:
@@ -472,6 +478,8 @@ def main():
                 retain_layers=args.lfm3_retain_mlp_layers,
                 fused_gate_up=args.lfm3_fused_gate_up,
             )
+            if args.lfm3_precision == "nvfp4-backward":
+                warm_packed_vocabulary(model, tokens)
             logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
     processing_class = install_resolved_tokenizer(policy.processing_class, tokenizer)
     apply_text_path_padding_side(tokenizer, is_vlm)

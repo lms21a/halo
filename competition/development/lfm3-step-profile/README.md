@@ -21,3 +21,19 @@ In separate ten-update training runs, tuning the MLP packer reached 32,065 token
 Two combined screens reached 36,379 and 36,389 tokens/s against same-job controls of 32,186 and 32,187. Stock-relative mean loss differed by 0.338% and the point passed the per-step band. Computing the forward partial sums directly in FP32 ran once at 36,620. We kept the replicated version with the existing forward arithmetic. [All short screens](short-tests.csv) · [Kernel trials, job sources and per-step recordings](short-tests.tar.gz)
 
 The three-repeat 8K prototype comparison measured 9,721 tokens/s for stock Halo, 32,114 for the previous NVFP4 recipe and 35,845 for the combined kernels. Peak allocation rose from 19.89 to 20.60 GiB relative to the previous recipe. Stock and both NVFP4 variants took the same optimizer updates on the same token layouts. All paired checks passed. A separate trace put the step at 229.0 ms, with 85.1 ms in the MLP and 24.1 ms in the vocabulary projection and loss. [Prototype comparison, logs and trace](formal8-records.tar.gz)
+
+## Gradient checks and the retained gates
+
+The first candidate passed the ten-step loss checks but failed the independent GPU kernel test. Its largest MLP gradient error was 23.0% of the BF16 reference tensor's peak, above the 18% limit. Combining INT4 saved gates with NVFP4 backward multiplication lost more precision than either change alone. NVFP4 convolution weight gradients also exceeded the 12% projection bound. A separate byte test found that the compensated division lost the sign of negative zero.
+
+The corrected kernel preserves signed zero and saves the forward gate and up projections in E4M3. It uses native NVFP4 for the MLP input and weight gradients, and FP8 for convolution gradients. It passed both original gradient bounds, the signed-byte and scale oracle, the RMSNorm comparison and the vocabulary loss and gradient checks. The largest measured MLP error fell to 17.2%. Saving the gates in BF16 also ran, but one down-projection gradient still exceeded the bound. Keeping the entire MLP backward in FP8 passed the tests at 34,318 tokens/s. The E4M3-gate version reached 35,656 in the same short screen. [Corrected screens](corrected-screens.csv) · [GPU tests and the canceled rerun](correction-trials.tar.gz) · [First 16K and 32K comparisons](first-16k-32k.tar.gz)
+
+## Reproduce one corrected comparison
+
+Run this command on one RTX PRO 6000 in the public Blackwell Halo image. It starts each launch from the pinned model. It compares stock Halo, the prior NVFP4 recipe and the corrected kernels in temporary checkouts. The same command accepts 16384 and 32768. Add `--profile` to record a separate training step after the timed repeats.
+
+```bash
+python competition/development/lfm3-step-profile/replay.py --seq 8192 --out /scratch/lfm3-nvfp4-8k
+```
+
+The clean 8K replay reached 35,780 tokens/s, compared with 32,095 for the previous NVFP4 recipe and 9,726 for stock. All paired checks passed. [Replay source](replay.py) · [Pinned patches and profiling routines](experiment.tar.gz) · [8K trainer logs, checks and trace](qualified8-records.tar.gz)

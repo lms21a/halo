@@ -8,7 +8,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from halo.kernels.lfm3 import compact_mlp
+from halo.kernels.lfm3 import compact_mlp, nvfp4
 from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
@@ -40,7 +40,7 @@ def check_mode(mode):
     )
     parameters = tuple(mlp.parameters())
     state_keys = list(mlp.state_dict())
-    tokens = 128 if mode == "packed-int4" else 48
+    tokens = 128 if mode in ("packed-int4", "nvfp4-backward") else 48
     install_mlp_precision(model, mode, tokens)
     assert all(before is after for before, after in zip(parameters, mlp.parameters(), strict=True))
     assert list(mlp.state_dict()) == state_keys and all(p.grad is None for p in parameters)
@@ -49,6 +49,9 @@ def check_mode(mode):
         expected = _MLP.forward(mlp, x)
         actual = mlp(x)
         upstream = torch.randn_like(actual)
+        if mode == "nvfp4-backward":
+            # This mode uses gradient scales for the token-mean causal LM loss at 8K and above.
+            upstream = upstream / 8192
         inputs = (x, *parameters)
         reference = torch.autograd.grad(expected, inputs, upstream)
         gradients = torch.autograd.grad(actual, inputs, upstream)
@@ -59,12 +62,14 @@ def check_mode(mode):
         assert any(not torch.equal(value, ref) for value, ref in zip(gradients, reference, strict=True))
         for value, ref in zip(gradients, reference, strict=True):
             assert max_abs_rel_err(value, ref) < 0.18
-        if mode == "compact-block":
+        if mode in ("compact-block", "nvfp4-backward"):
             proj = conv.in_proj
             projected = proj(x)
             expected_projection = F.linear(x, proj.weight)
             assert torch.equal(projected, expected_projection)
             dy = torch.randn_like(projected)
+            if mode == "nvfp4-backward":
+                dy = dy / 8192
             actual_grad = torch.autograd.grad(projected, (x, proj.weight), dy)
             exact_grad = torch.autograd.grad(expected_projection, (x, proj.weight), dy)
             for value, ref in zip(actual_grad, exact_grad, strict=True):
@@ -154,7 +159,7 @@ def check_fused_gate_up():
             assert (candidate.float() - ref.float()).norm() < 0.04 * ref.float().norm()
 
 
-def check_packed_norm():
+def check_packed_norm(fused_rows=False):
     class Lfm3RMSNorm(nn.Module):
         def __init__(self, width):
             super().__init__()
@@ -170,7 +175,7 @@ def check_packed_norm():
     model = nn.Module()
     model.config = SimpleNamespace(model_type="lfm3", num_attention_heads=4, num_key_value_heads=2)
     model.q_norm, model.k_norm, model.ffn_norm = Lfm3RMSNorm(128), Lfm3RMSNorm(128), Lfm3RMSNorm(2048)
-    install_packed_rms_norm(model, 128)
+    install_packed_rms_norm(model, 128, fused_rows=fused_rows)
     for module, heads in ((model.q_norm, 4), (model.k_norm, 2), (model.ffn_norm, 1)):
         x = module.weight.new_empty((1, 128, heads, module.weight.numel())).normal_().requires_grad_()
         expected = Lfm3RMSNorm.forward(module, x)
@@ -184,6 +189,26 @@ def check_packed_norm():
             assert max_abs_rel_err(actual, ref) < 0.02
         with torch.no_grad():
             assert torch.equal(module(x[:, :1]), Lfm3RMSNorm.forward(module, x[:, :1]))
+
+
+def check_nvfp4_pack():
+    # The oracle compares directly with E2M1 midpoints and checks the cuBLAS swizzle independently.
+    x = torch.randn((256, 256), device="cuda", dtype=torch.bfloat16)
+    x[0, :4] = x.new_tensor([0.0, -0.0, 0.75, -1.75])
+    raw, scales = nvfp4.pack_transposed(x)
+    blocks = x.T.contiguous().float().reshape(256, 16, 16)
+    scale = (blocks.abs().amax(-1) / 6.0).clamp(2.0**-9, 448.0).to(torch.float8_e4m3fn)
+    expected_scales = scale.view(torch.uint8).reshape(2, 4, 32, 4, 4).permute(0, 3, 2, 1, 4)
+    assert torch.equal(scales.view(torch.uint8), expected_scales.reshape(-1))
+    magnitude = blocks.abs()
+    divisor = scale.float().unsqueeze(-1)
+    code = torch.zeros_like(blocks, dtype=torch.uint8)
+    for index, midpoint in enumerate((0.25, 0.75, 1.25, 1.75, 2.5, 3.5, 5.0)):
+        boundary = divisor * midpoint
+        code += magnitude.ge(boundary) if index % 2 else magnitude.gt(boundary)
+    code |= torch.signbit(blocks).to(torch.uint8) << 3
+    flat = code.reshape(256, 256)
+    assert torch.equal(raw, flat[:, ::2] | (flat[:, 1::2] << 4))
 
 
 def check_ada_vocabulary():
@@ -201,6 +226,14 @@ def check_ada_vocabulary():
         torch.testing.assert_close(loss, baseline, atol=0.02, rtol=0)
         for actual, ref in zip(torch.autograd.grad(0.375 * loss, (x, w)), expected, strict=True):
             assert (actual.float() - ref.float()).norm() < 0.08 * ref.float().norm()
+    if torch.cuda.get_device_capability() == (12, 0):
+        fp8_loss, fp8_accuracy = VocabularyLoss.apply(x, w, labels, False, None)
+        packed_loss, packed_accuracy = VocabularyLoss.apply(x, w, labels, False, None, True)
+        assert torch.equal(fp8_loss, packed_loss) and torch.equal(fp8_accuracy, packed_accuracy)
+        fp8_dx, _ = torch.autograd.grad(fp8_loss * 0.375, (x, w))
+        packed_dx, packed_dw = torch.autograd.grad(packed_loss * 0.375, (x, w))
+        assert torch.equal(fp8_dx, packed_dx)
+        assert (packed_dw.float() - expected[1].float()).norm() < 0.16 * expected[1].float().norm()
     labels[1::7] = 0
     loss, accuracy = VocabularyLoss.apply(x, torch.zeros_like(w), labels, True, None)
     torch.testing.assert_close(accuracy, (labels == 0).sum() / (labels != -100).sum())
@@ -209,7 +242,9 @@ def check_ada_vocabulary():
 
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
-    modes = [m for m in MODES if m != "packed-int4" or torch.cuda.get_device_capability() == (12, 0)]
+    modes = [
+        m for m in MODES if m not in ("packed-int4", "nvfp4-backward") or torch.cuda.get_device_capability() == (12, 0)
+    ]
     for mode in modes:
         check_mode(mode)
     check_recomputed_gates()
@@ -218,6 +253,9 @@ def run(ctx):
     ada_checks = {}
     if torch.cuda.get_device_capability() == (12, 0):
         check_packed_norm()
+        check_packed_norm(fused_rows=True)
+        check_nvfp4_pack()
+        ada_checks["nvfp4_packing"] = True
         ada_checks["packed_rms_norm"] = True
     if torch.cuda.get_device_capability() in {(8, 9), (12, 0)}:
         check_ada_vocabulary()

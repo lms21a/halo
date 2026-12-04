@@ -31,10 +31,10 @@ track: "opt-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Fused SwiGLU and rotary embeddings for LFM3 text SFT"
+title: "Packed LFM3 text SFT on RTX PRO 6000 Blackwell"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The compact MLP can compute both gate projections and save their quantized activations in one kernel. Selective convolution checkpointing reduces activation memory for long packed rows."
+description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The RTX preset saves MLP gates in FP8 at the target long-row lengths and uses NVFP4 for selected MLP and vocabulary backward products. Selective convolution checkpointing reduces activation memory at the longest fitting length."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -92,9 +92,9 @@ optimization:
   category: "sft-step-time"
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
-  subset: ""
-  dataset_reason: ""
+  dataset: "HuggingFaceFW/fineweb-edu"
+  subset: "sample-10BT"
+  dataset_reason: "The custom LFM3 comparison uses the reference kit's pinned FineWeb-Edu source sample and stock Halo packing to preserve document boundaries on both revisions."
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
                     # optimization, with a link to your writeup. Recommended for your final submission.
 
@@ -159,7 +159,7 @@ artifacts: ["competition/development/lfm3-ada/", "competition/development/lfm3-s
 agents:
   - {name: "Codex", model: "GPT-6"}
 notes: ""           # free form: anything else the judges should know
-limitations: "Text SFT only. The Ada replay uses a local training loop. Full-model validation through the Halo trainer on competition hardware and the competition sweep are pending."
+limitations: "Single-GPU text SFT. The NVFP4 gradient scales target the pinned LFM3 checkpoint and token-mean loss. Stock Halo exceeds memory at long contexts on this card. The judged base-compatible reproduction command is pending."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

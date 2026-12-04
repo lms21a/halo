@@ -137,10 +137,12 @@ def _prepare(base, out, point, steps, documents, environment, attention=None, *,
     )
 
 
-def _head_recipe(config, fused_loss, *, adamw_8bit=False):
-    if not (fused_loss or adamw_8bit):
+def _head_recipe(config, fused_loss, *, adamw_8bit=False, attention=None):
+    if not (fused_loss or adamw_8bit or attention):
         return config
     recipe = yaml.safe_load(config.read_text())
+    if attention is not None:
+        recipe["attn_implementation"] = attention
     if fused_loss:
         recipe["liger_kernel_config"]["fused_linear_cross_entropy"] = True
     if adamw_8bit:
@@ -157,6 +159,11 @@ def main():
     )
     parser.add_argument(
         "--attention", choices=("sdpa", "flash_attention_2"), help="Attention backend on both revisions."
+    )
+    parser.add_argument(
+        "--head-attention",
+        choices=("sdpa", "flex_attention"),
+        help="Override the candidate attention backend while keeping the baseline recipe.",
     )
     parser.add_argument(
         "--report-loss-drift-pct",
@@ -256,7 +263,10 @@ def main():
     config, model, data = _prepare(
         base, out, point, args.steps, args.documents, env, args.attention, deterministic=limit is not None
     )
-    configs = {"base": config, "head": _head_recipe(config, args.fused_loss, adamw_8bit=args.adamw_8bit)}
+    configs = {
+        "base": config,
+        "head": _head_recipe(config, args.fused_loss, adamw_8bit=args.adamw_8bit, attention=args.head_attention),
+    }
     hashes = {side: file_sha256(path) for side, path in configs.items()}
     report = {
         "scope": "Custom one-GPU LFM3 SFT point. The track's full shape sweep is outstanding.",
@@ -266,6 +276,7 @@ def main():
         "dataset": data,
         "config_sha256": hashes["base"],
         "head_config_sha256": hashes["head"],
+        "head_attention": args.head_attention,
         "head_adamw_8bit": args.adamw_8bit,
         "head_offload_gib": args.offload_gib,
         "head_offload_moments": args.offload_moments,

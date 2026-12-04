@@ -12,12 +12,13 @@ from pathlib import Path
 
 
 def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
-    """Choose BF16 for small updates and recompute activations at the measured long-context limit."""
+    """Select the precision and attention kernels for a fixed-size packed update."""
     if sequence_length < 1 or batch_size < 1:
         raise ValueError("Sequence length and batch size must be positive")
-    if sequence_length * batch_size <= 1024:
+    tokens = sequence_length * batch_size
+    if tokens <= 1024:
         return ["--precision", "bf16", "--gated-conv"]
-    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384)
+    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384, 32768)
     flags = [
         "--precision",
         "packed-int4" if packed_mlp else "compact-fp8",
@@ -27,7 +28,9 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
         "--loss-chunk-multiplier",
         "16",
     ]
-    if sequence_length >= 32768:
+    if tokens >= 8192:
+        flags.extend(["--head-attention", "flex_attention"])
+    if sequence_length >= 32768 and not packed_mlp:
         flags.extend(["--checkpoint-attention"])
     return flags
 

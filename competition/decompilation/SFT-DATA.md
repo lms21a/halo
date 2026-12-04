@@ -49,3 +49,13 @@ python3.12 competition/decompilation/build_sft.py /tmp/gcc-decompilation-sft-v1
 ```
 
 The output includes the dataset card, JSONL splits, a source manifest, build counts and a normalized-token overlap report. Each row labels the assistant target as verified reference C. The teacher probes and provider traces are separate artifacts, so they cannot be mistaken for the reference-supervised pilot.
+
+## Package the graded teacher traces
+
+The teacher dataset pairs GLM-5.4 reasoning and execution-graded C for training with the original GCC reference C for validation. With PyArrow installed, run the exporter from the checkout root using the verified pilot directory, the final accepted JSONL and a fresh output path.
+
+```bash
+python competition/decompilation/export_hf_teacher.py /tmp/gcc-decompilation-sft-v1 /path/to/combined-passed-sft.jsonl /tmp/gcc-decompilation-glm54-sft-v1
+```
+
+The output is a Hugging Face dataset repository folder with a dataset card, two Parquet splits and SHA-256 checksums. Load it locally with `datasets.load_dataset("/tmp/gcc-decompilation-glm54-sft-v1")`.

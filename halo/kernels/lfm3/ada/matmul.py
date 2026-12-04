@@ -49,10 +49,14 @@ def product(a, b, out=None):
     m, k = x.shape
     n = w.size(0)
     assert w.shape[1] == k and x.is_contiguous() and w.is_contiguous()
-    if out is None:
-        out = x.new_empty((m, n), dtype=torch.bfloat16)
     if m % 128 or n % 128 or k % 128:
         raise ValueError("Ada FP8 products require M, N and K divisible by 128")
+    if torch.cuda.get_device_capability(x.device) == (12, 0):
+        if out is None:
+            return fp.scaled_mm(a, b)
+        return torch.ops.aten._scaled_mm.out(x, w.T, s, ws, out_dtype=torch.bfloat16, use_fast_accum=False, out=out)
+    if out is None:
+        out = x.new_empty((m, n), dtype=torch.bfloat16)
     _mm[(m // 128 * (n // 128),)](
         x, w, out, s, ws, m, n, k, 128, 128, 128, num_warps=4 if k == 15360 else 8, num_stages=2 if k == 15360 else 3
     )

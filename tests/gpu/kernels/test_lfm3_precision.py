@@ -181,7 +181,7 @@ def run(ctx):
     check_direct_weight_pack()
     check_fused_gate_up()
     ada_checks = {}
-    if torch.cuda.get_device_capability() == (8, 9):
+    if torch.cuda.get_device_capability() in {(8, 9), (12, 0)}:
         check_ada_vocabulary()
         ada_checks["ada_vocabulary"] = True
     return {

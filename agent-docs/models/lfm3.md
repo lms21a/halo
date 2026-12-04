@@ -97,3 +97,11 @@ Select 8,192 or 16,384 tokens with `--seq`. Add `--reference` to run BF16 on the
 The Ada path saves the two MLP gates in four bits each, accumulates short E4M3 products into FP32, and computes cross-entropy over the full vocabulary. The nonpaged AdamW update clips once per row and keeps the optimizer state on the GPU. At 16K, the benchmark can split a pack at the document boundary nearest its midpoint. Each subrow contributes in proportion to its supervised target count. Longer subrows use selective checkpointing. A single document keeps all of its attention edges.
 
 This replay exercises Halo kernels through a local training loop. Use the step-time comparison above for measurements through the Halo SFT trainer on competition hardware.
+
+On an RTX PRO 6000 Blackwell (SM120), the replay uses the native scaled matrix multiply for the MLP backward pass and the vocabulary projections. The 96 GB card can process a 16K row in one pass. Run the BF16 control with the same allocator cap, packing seed and retained activations.
+
+```bash
+export PYTORCH_ALLOC_CONF=expandable_segments:True
+python -m scripts.benchmarks.lfm3.ada --seq 16384 --cap-gib 90 --whole-row --out /scratch/lfm3-blackwell-16k.json
+python -m scripts.benchmarks.lfm3.ada --seq 16384 --cap-gib 90 --reference --keep-activations --out /scratch/lfm3-bf16-16k.json
+```

@@ -1,4 +1,4 @@
-"""LFM3 decoder bindings for the Ada development workload."""
+"""LFM3 decoder bindings for the packed single-GPU development workload."""
 
 import sys
 from functools import partial
@@ -57,8 +57,8 @@ def _checkpoint_long(forward, index, total, *args, **kwargs):
 
 
 def configure_decoder(model, lengths, *, split):
-    if model.config.model_type != "lfm3" or torch.cuda.get_device_capability() != (8, 9):
-        raise ValueError("The packed Ada benchmark requires LFM3 on an SM89 GPU")
+    if model.config.model_type != "lfm3" or torch.cuda.get_device_capability() not in {(8, 9), (12, 0)}:
+        raise ValueError("The packed decoder requires LFM3 on SM89 or SM120")
     lengths = sorted(set(lengths))
     if not lengths or any(n % 128 for n in lengths):
         raise ValueError("Warmup requires the complete set of aligned subrow lengths")

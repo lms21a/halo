@@ -1,4 +1,4 @@
-"""Replay one batch-one LFM3 development launch on a local Ada GPU."""
+"""Replay one batch-one LFM3 development launch on SM89 or SM120."""
 
 import argparse
 import json
@@ -113,10 +113,11 @@ def run(args):
     model.train()
     model.config.use_cache = False
     params = list(model.parameters())
-    split = not args.reference and args.seq == 16384
+    split = not args.reference and args.seq == 16384 and not args.whole_row
     if args.reference:
         model.forward = MethodType(build_lce_forward(), model)
-        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if not args.keep_activations:
+            model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         optimizer = torch.optim.AdamW(params, lr=2e-5, betas=(0.9, 0.999), eps=1e-8, weight_decay=0.0, fused=True)
         lengths = [args.seq]
     else:
@@ -159,6 +160,9 @@ def run(args):
         "model": MODEL,
         "revision": REV,
         "reference": args.reference,
+        "checkpoint_reference": args.reference and not args.keep_activations,
+        "split": split,
+        "compute_capability": torch.cuda.get_device_capability(),
         "sequence": args.seq,
         "batch": 1,
         "packing_seed": args.packing_seed,
@@ -180,8 +184,14 @@ def main():
     parser.add_argument("--packing-seed", type=int, default=42)
     parser.add_argument("--cap-gib", type=float, default=22.1875)
     parser.add_argument("--reference", action="store_true")
+    parser.add_argument("--whole-row", action="store_true", help="Process a full 16k candidate row in one pass")
+    parser.add_argument("--keep-activations", action="store_true", help="Disable checkpointing on the BF16 reference")
     parser.add_argument("--local-files-only", action="store_true")
     args = parser.parse_args()
+    if args.keep_activations and not args.reference:
+        parser.error("--keep-activations requires --reference")
+    if args.whole_row and (args.reference or args.seq != 16384):
+        parser.error("--whole-row requires a 16k candidate")
     if args.steps < 6:
         parser.error("At least six updates are needed for steady-state timing")
     if args.out.exists():

@@ -2,7 +2,21 @@
 
 ## Corrected training results
 
-The corrected NVFP4 recipe reached 35,780 tokens/s at 8K, 38,198 at 16K and 39,733 at 32K. Each value is the median of three unprofiled launches on the same card as its control. The throughput gains over the previous NVFP4 recipe were 11.5%, 14.5% and 14.5%. All three points passed the reference checks. Both LFM3 GPU test suites passed. At 32K the full step fell from 941.0 to 819.6 ms. [Training results](benchmark.csv) · [Profile comparison](profile-comparison.csv) · [16K and 32K recordings, GPU tests and Chrome traces](qualified-long-records.tar.gz)
+These medians cover three ten-update Halo launches per configuration on one Hugging Face RTX PRO 6000 Blackwell Server Edition. The job image was `public.ecr.aws/whitecircle/halo:blackwell-1.3.0`. Steps six through ten supply the steady-state rate. At each target length the job discarded a warmup on every side and rotated the order of stock Halo, the previous NVFP4 recipe and the corrected recipe across repeats. Every fitting pair passed the reference loss and input checks and matched the packed layouts and optimizer updates. At 16K and 32K stock exhausted memory, so the numerical control at those lengths is the previous NVFP4 recipe.
+
+| Context | Previous NVFP4 tokens/s | Corrected tokens/s | Gain | Corrected peak | Profiled step, previous to corrected |
+|---:|---:|---:|---:|---:|---:|
+| 8,192 | 32,095 | 35,780 | 11.5% | 22.10 GiB | 254.8 to 229.9 ms |
+| 16,384 | 33,373 | 38,198 | 14.5% | 32.81 GiB | 486.3 to 426.1 ms |
+| 32,768 | 34,701 | 39,733 | 14.5% | 54.23 GiB | 941.0 to 819.6 ms |
+
+At 32K the corrected step spent 307.7 ms in the MLP, 87.3 ms in the vocabulary projection and loss, and 73.0 ms in normalization. The corresponding previous times were 323.0, 133.1 and 123.1 ms. The MLP remains the largest named component. Its native NVFP4 matrix multiplies took 97.5 ms and the paired forward gate and up projections took 80.1 ms. The profiles were separate launches from the timed repeats. [Profile comparison](profile-comparison.csv) · [16K and 32K recordings, GPU tests and Chrome traces](qualified-long-records.tar.gz)
+
+The earlier arithmetic ceiling estimate was about 171,000 tokens/s at 8K and 162,000 at 16K and 32K for these packed rows. It assumes every linear layer uses NVFP4 in both directions and attention runs in BF16. The corrected mixed-precision rates reach approximately 20.9%, 23.6% and 24.5% of those estimates. [NVIDIA server specifications](https://www.nvidia.com/en-us/data-center/rtx-pro-6000-blackwell-server-edition/) · [Dense Tensor Core rates in Appendix A](https://www.nvidia.com/content/dam/en-zz/Solutions/design-visualization/quadro-product-literature/NVIDIA-RTX-Blackwell-PRO-GPU-Architecture-v1.0.pdf#page=45)
+
+The complete sweep covered eleven distinct shapes, including batch one, the [largest stock-fitting batches](../lfm3-nvfp4/base-capacity.json) and the long-context extension. The scoring function gave a 1.986× geometric mean over the 7 paired stock points. At 64K the existing checkpointed preset reached 31,163 tokens/s and 66.12 GiB. At 128K both sides exhausted memory. [Full matrix](benchmark.csv) · [Batch-one launches](qualified-short-records.tar.gz) · [4K and 2K maximum batches](qualified-maxa-records.tar.gz) · [1K maximum batch and 64K](qualified-maxb-records.tar.gz) · [128K capacity](qualified-limit-records.tar.gz)
+
+Hugging Face billed 148 GPU minutes and 20 CPU minutes for this round, USD 7.32 total. The GPU jobs ran serially. The first 1K wrapper passed the default BF16 mode as an explicit learner option and stopped during setup. The corrected wrapper reproduced Halo's ordinary BF16 invocation, and the fresh job supplied the reported repeats. Both LFM3 GPU suites and the focused CPU tests passed. The GPT-OSS routing convention test failed on the same CPU flavor on both the parent and the corrected checkout. [Verification logs and billing](verification.tar.gz)
 
 ## Profiling the previous recipe
 

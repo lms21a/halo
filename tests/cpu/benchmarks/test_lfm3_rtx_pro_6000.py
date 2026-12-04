@@ -18,6 +18,9 @@ from scripts.benchmarks.lfm3.rtx_pro_6000 import comparison_flags
         (16384, 2, "compact-fp8", False),
         (32768, 1, "packed-int4", False),
         (32768, 2, "compact-fp8", True),
+        (65536, 1, "packed-int4", True),
+        (65536, 2, "compact-fp8", True),
+        (131072, 1, "compact-fp8", True),
     ],
 )
 def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
@@ -27,6 +30,10 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
     assert ("--checkpoint-attention" in flags) == checkpoint
     assert ("--fused-rms-norm" in flags) == (precision == "packed-int4")
     assert ("--fused-gate-up" in flags) == (precision == "compact-fp8")
+    if (length, batch) == (65536, 1):
+        assert flags[flags.index("--checkpoint-conv-layers") + 1] == "8"
+    else:
+        assert "--checkpoint-conv-layers" not in flags
     if length * batch >= 8192:
         assert flags[flags.index("--head-attention") + 1] == "flex_attention"
     else:

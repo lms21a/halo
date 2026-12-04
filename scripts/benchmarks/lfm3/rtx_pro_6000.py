@@ -18,7 +18,7 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     tokens = sequence_length * batch_size
     if tokens <= 1024:
         return ["--precision", "bf16", "--gated-conv"]
-    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384, 32768)
+    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384, 32768, 65536)
     flags = [
         "--precision",
         "packed-int4" if packed_mlp else "compact-fp8",
@@ -30,7 +30,9 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     ]
     if tokens >= 8192:
         flags.extend(["--head-attention", "flex_attention"])
-    if sequence_length >= 32768 and not packed_mlp:
+    if sequence_length == 65536 and batch_size == 1:
+        flags.extend(["--checkpoint-attention", "--checkpoint-conv-layers", "8"])
+    elif sequence_length >= 32768 and not packed_mlp:
         flags.extend(["--checkpoint-attention"])
     return flags
 

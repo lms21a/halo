@@ -26,7 +26,7 @@ def main():
         patch = archive.extractfile("nvfp4-refined.patch").read()
     with tempfile.TemporaryDirectory(prefix="lfm3-nvfp4-", dir=out.parent) as temporary:
         checkout = Path(temporary) / "halo"
-        subprocess.run(["git", "clone", "--quiet", "--local", "--no-checkout", str(repo), str(checkout)], check=True)
+        subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(repo), str(checkout)], check=True)
         subprocess.run(["git", "checkout", "--quiet", "--detach", REVISION], cwd=checkout, check=True)
         subprocess.run(["git", "apply", "--recount", "-"], input=patch, cwd=checkout, check=True)
         env = {

@@ -1,0 +1,42 @@
+{
+  "standard": {
+    "gain": 1.9465652145140628,
+    "points_measured": 7,
+    "points_outside_noise": 7,
+    "points_fit_on_head_only": [
+      "seq 16k, batch 1",
+      "seq 32k, batch 1"
+    ],
+    "failed": [],
+    "pass": true,
+    "layout_or_update_mismatches": [],
+    "exceeded_30_minutes": []
+  },
+  "including_long_context": {
+    "gain": 1.9465652145140628,
+    "points_measured": 7,
+    "points_outside_noise": 7,
+    "points_fit_on_head_only": [
+      "seq 16k, batch 1",
+      "seq 32k, batch 1"
+    ],
+    "failed": [],
+    "pass": true,
+    "layout_or_update_mismatches": [],
+    "exceeded_30_minutes": []
+  },
+  "selected_presets_with_long_context": {
+    "gain": 1.9465652145140628,
+    "points_measured": 7,
+    "points_outside_noise": 7,
+    "points_fit_on_head_only": [
+      "seq 16k, batch 1",
+      "seq 32k, batch 1",
+      "seq 64k, batch 1"
+    ],
+    "failed": [],
+    "pass": true,
+    "layout_or_update_mismatches": [],
+    "exceeded_30_minutes": []
+  }
+}

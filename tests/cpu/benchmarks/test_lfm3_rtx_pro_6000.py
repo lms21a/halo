@@ -34,6 +34,10 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
         assert flags[flags.index("--checkpoint-conv-layers") + 1] == "8"
     else:
         assert "--checkpoint-conv-layers" not in flags
+    if length >= 65536:
+        assert flags[flags.index("--documents") + 1] == "4096"
+    else:
+        assert "--documents" not in flags
     if length * batch >= 8192:
         assert flags[flags.index("--head-attention") + 1] == "flex_attention"
     else:

@@ -34,6 +34,8 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
         flags.extend(["--checkpoint-attention", "--checkpoint-conv-layers", "8"])
     elif sequence_length >= 32768 and not packed_mlp:
         flags.extend(["--checkpoint-attention"])
+    if sequence_length >= 65536:
+        flags.extend(["--documents", "4096"])
     return flags
 
 

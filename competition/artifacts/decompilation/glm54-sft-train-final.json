@@ -1,0 +1,144 @@
+{
+  "model": "zai-org/GLM-5.4",
+  "provider": "Nebius Token Factory",
+  "max_tokens": 65536,
+  "temperature": 1.0,
+  "turns": 1,
+  "tools": [],
+  "grader_seed": 42,
+  "selection": "Training prompts without a passing teacher trace after the initial and cap-recovery runs.",
+  "previous_accepted": 463,
+  "recovered": 4,
+  "delivered_responses": 5,
+  "accepted_training_prompts": 467,
+  "training_functions": 180,
+  "validation_prompts_sent": 0,
+  "estimated_cost_usd": "0.29600112",
+  "cumulative_estimated_cost_usd": "22.39828548",
+  "cost_basis": "Reported usage for delivered responses at published shared-endpoint rates. HTTP errors returned no usage. Account invoice unverified.",
+  "pricing_url": "https://nebius.com/models/zai-org/GLM-5.4",
+  "previous_summary_sha256": "f3e5a881dd027b3178492bba0ad46d2142a1ddb38d0759b9d5b8598b8573da39",
+  "combined_sft_sha256": "c9804b4c8b5d5865f7cbb6f8337ca881c7eb41afda66e6e6442581240016758f",
+  "attempts": [
+    {
+      "round": 1,
+      "id": "s033-gcc-O3",
+      "response_id": "1113a63cf17147c7935e1bb820d03a7d",
+      "initial_grade": "wrong_output",
+      "grade": "passed",
+      "cases": 68,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 1043,
+        "total_tokens": 10935,
+        "completion_tokens": 9892,
+        "completion_tokens_details": {
+          "reasoning_tokens": 9080
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1043,
+        "reasoning_tokens": 9080
+      },
+      "estimated_cost_usd": "0.044985"
+    },
+    {
+      "round": 1,
+      "id": "s069-gcc-O2",
+      "response_id": "5720ffe521f2408b87595af67fd722c0",
+      "initial_grade": "compile_error",
+      "grade": "passed",
+      "cases": 67,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 560,
+        "total_tokens": 6196,
+        "completion_tokens": 5636,
+        "completion_tokens_details": {
+          "reasoning_tokens": 5002
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "prompt_cache_hit_tokens": 64,
+        "prompt_cache_miss_tokens": 496,
+        "reasoning_tokens": 5002
+      },
+      "estimated_cost_usd": "0.02550944"
+    },
+    {
+      "round": 1,
+      "id": "s076-gcc-O0",
+      "response_id": "47a9ace6e84d4c308850840eed8cc867",
+      "initial_grade": "compile_error",
+      "grade": "passed",
+      "cases": 68,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 2293,
+        "total_tokens": 7139,
+        "completion_tokens": 4846,
+        "completion_tokens_details": {
+          "reasoning_tokens": 4150
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "prompt_cache_hit_tokens": 64,
+        "prompt_cache_miss_tokens": 2229,
+        "reasoning_tokens": 4150
+      },
+      "estimated_cost_usd": "0.02445964"
+    },
+    {
+      "round": 1,
+      "id": "s110-gcc-O0",
+      "response_id": "dc1cb06fb2924fa2b71e088d994a4b31",
+      "initial_grade": "wrong_output",
+      "grade": "wrong_output",
+      "cases": 68,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 2251,
+        "total_tokens": 27009,
+        "completion_tokens": 24758,
+        "completion_tokens_details": {
+          "reasoning_tokens": 23869
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 2240
+        },
+        "prompt_cache_hit_tokens": 2240,
+        "prompt_cache_miss_tokens": 11,
+        "reasoning_tokens": 23869
+      },
+      "estimated_cost_usd": "0.109533"
+    },
+    {
+      "round": 2,
+      "id": "s110-gcc-O0",
+      "response_id": "7f1324a615f6431d8e80df9ebc506d5c",
+      "initial_grade": "wrong_output",
+      "grade": "passed",
+      "cases": 68,
+      "finish_reason": "stop",
+      "usage": {
+        "prompt_tokens": 2251,
+        "total_tokens": 22350,
+        "completion_tokens": 20099,
+        "completion_tokens_details": {
+          "reasoning_tokens": 19452
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 64
+        },
+        "prompt_cache_hit_tokens": 64,
+        "prompt_cache_miss_tokens": 2187,
+        "reasoning_tokens": 19452
+      },
+      "estimated_cost_usd": "0.09151404"
+    }
+  ]
+}

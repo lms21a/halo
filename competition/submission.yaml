@@ -155,7 +155,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["competition/artifacts/decompilation/hard-openrouter.json", "competition/artifacts/decompilation/inkling-hard-64k.json", "competition/artifacts/decompilation/glimmer-curriculum-16k.json", "competition/artifacts/decompilation/heldout-v1-freeze.json", "competition/artifacts/decompilation/heldout-v1-glimmer.json", "competition/artifacts/decompilation/gcc-sft-v1.json", "competition/artifacts/decompilation/glm54-sft-train.json", "competition/artifacts/decompilation/glm54-sft-train-per-prompt.csv", "competition/artifacts/decompilation/glm54-sft-train-64k.json", "competition/artifacts/decompilation/glm54-sft-train-64k-per-prompt.csv"]       # paths with logs, traces or profiles
+artifacts: ["competition/artifacts/decompilation/hard-openrouter.json", "competition/artifacts/decompilation/inkling-hard-64k.json", "competition/artifacts/decompilation/glimmer-curriculum-16k.json", "competition/artifacts/decompilation/heldout-v1-freeze.json", "competition/artifacts/decompilation/heldout-v1-glimmer.json", "competition/artifacts/decompilation/gcc-sft-v1.json", "competition/artifacts/decompilation/glm54-sft-train.json", "competition/artifacts/decompilation/glm54-sft-train-per-prompt.csv", "competition/artifacts/decompilation/glm54-sft-train-64k.json", "competition/artifacts/decompilation/glm54-sft-train-64k-per-prompt.csv", "competition/artifacts/decompilation/glm54-sft-train-final.json"]       # paths with logs, traces or profiles
 agents: [{name: "Codex", model: "GPT-6"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
 limitations: "Frozen held-out function pool. Trained-model measurements and GCC-only post-training transfer are pending."     # free form: where it does not help, what it costs, what you did not test
@@ -171,3 +171,4 @@ extra:
   sft_pilot_scope: "200 fresh functions (180 training, 20 validation); GCC -O0/-O2/-O3; verified reference C targets."
   sft_teacher: "Nebius GLM-5.4, 400 of 467 single-turn training prompts passed, estimated USD 16.62 from reported tokens."
   sft_teacher_recovery: "63 of 63 original cap hits recovered at 65,536 tokens for estimated USD 5.48. Combined SFT set covers 463 of 467 training prompts."
+  sft_teacher_final: "467 unique passing traces across all 180 GCC training functions. Final four cost an estimated USD 0.30. Cumulative estimated USD 22.40."

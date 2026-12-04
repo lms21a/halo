@@ -1,0 +1,62 @@
+{
+  "1024": {
+    "first_oom": 15,
+    "job": "6b11b9769a452457e1860ea6",
+    "largest": 14,
+    "probes": {
+      "14": "fits",
+      "15": "does not fit"
+    },
+    "sequence": 1024
+  },
+  "2048": {
+    "first_oom": 8,
+    "job": "6b11bb69eac0109646ac8a89",
+    "largest": 7,
+    "probes": {
+      "7": "fits",
+      "8": "does not fit"
+    },
+    "sequence": 2048
+  },
+  "4096": {
+    "first_oom": 4,
+    "job": "6b11bcda9a452457e186116d",
+    "largest": 3,
+    "probes": {
+      "3": "fits",
+      "4": "does not fit"
+    },
+    "sequence": 4096
+  },
+  "8192": {
+    "first_oom": 2,
+    "job": "6b11be5ceac0109646ac8da7",
+    "largest": 1,
+    "probes": {
+      "1": "fits",
+      "2": "does not fit"
+    },
+    "sequence": 8192
+  },
+  "16384": {
+    "evidence": "three full base launches",
+    "first_oom": 1,
+    "job": "6b11bffceac0109646ac8f48",
+    "largest": 0,
+    "probes": {
+      "1": "does not fit"
+    },
+    "sequence": 16384
+  },
+  "32768": {
+    "evidence": "three full base launches",
+    "first_oom": 1,
+    "job": "6b11c1089a452457e1861503",
+    "largest": 0,
+    "probes": {
+      "1": "does not fit"
+    },
+    "sequence": 32768
+  }
+}

@@ -1,0 +1,2 @@
+seq,batch,job,code,source_clean,base_fits,head_fits,passed,within_30m,elapsed_s,base_tokens_s,base_peak_gib,head_tokens_s,head_peak_gib,speedup,within_noise,failed
+8192,1,6b130d69dccc34da944ebbb3,deb7c224035affbf0077b7390f745fb3dd4c561e,True,True,True,True,True,310.07023951702286,9760.745955718166,52.6332631111145,31414.788025095164,20.05809736251831,3.2184822930148433,False,

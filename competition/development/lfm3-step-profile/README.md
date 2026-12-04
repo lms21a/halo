@@ -11,3 +11,13 @@ The MLP was the largest component at each measured length. These traces cover st
 GPU busy time counts overlapping activity once. Module times add kernel durations attributed through the host operation that launched each kernel. The CSV includes gated convolution and the remaining kernels. Attention and convolution linear projections issued as ordinary matrix multiplies fall in the remaining group. Use unprofiled runs for throughput comparisons since exporting a trace perturbs the surrounding steps.
 
 [Timing breakdown](step-profile.csv) · [Chrome traces, kernel tables, attribution script and job ID](step-traces.tar)
+
+## Which changes paid off at 8K
+
+The MLP derivative kernel reads the saved gate activations and writes the operands for three backward matrix products. On the release shape, visiting 16-token tiles with four warps and mapping adjacent programs to hidden columns reduced that kernel from 0.575 to 0.454 ms per layer. The packed bytes and block scales matched the previous kernel. A variant that normalized through FP16 changed output bytes and was discarded. The existing 64-token forward tile was fastest among the 18 tested forward settings.
+
+In separate ten-update training runs, tuning the MLP packer reached 32,065 tokens/s against controls at 31,277 and 31,381. Moving a fourth MLP backward product to NVFP4 on top of that reached 32,008. The larger saving came from the vocabulary projection. FP8 logits with an NVFP4 weight gradient reached 33,142 tokens/s on their own. Keeping the logits in BF16 reached 32,504. The combined recipe also packs convolution projection weight gradients and fuses the release RMSNorm reduction. It keeps fused PyTorch AdamW and updates all model parameters.
+
+Two combined screens reached 36,379 and 36,389 tokens/s against same-job controls of 32,186 and 32,187. Stock-relative mean loss differed by 0.338% and the point passed the per-step band. Computing the forward partial sums directly in FP32 ran once at 36,620. We kept the replicated version with the existing forward arithmetic. [All short screens](short-tests.csv) · [Kernel trials, job sources and per-step recordings](short-tests.tar.gz)
+
+The three-repeat 8K prototype comparison measured 9,721 tokens/s for stock Halo, 32,114 for the previous NVFP4 recipe and 35,845 for the combined kernels. Peak allocation rose from 19.89 to 20.60 GiB relative to the previous recipe. Stock and both NVFP4 variants took the same optimizer updates on the same token layouts. All paired checks passed. A separate trace put the step at 229.0 ms, with 85.1 ms in the MLP and 24.1 ms in the vocabulary projection and loss. [Prototype comparison, logs and trace](formal8-records.tar.gz)

@@ -1,0 +1,165 @@
+{
+  "accepted": 63,
+  "accepted_over_original_output_budget": 35,
+  "accepted_within_original_output_budget": 28,
+  "answer_fields_by_finish": {
+    "stop": {
+      "responses": 63,
+      "with_final_answer": 63,
+      "with_reasoning": 63
+    }
+  },
+  "by_representative_compiler_variant": {
+    "gcc-O0": {
+      "accepted": 11,
+      "passed": 11,
+      "prompts": 11
+    },
+    "gcc-O2": {
+      "accepted": 21,
+      "passed": 21,
+      "prompts": 21
+    },
+    "gcc-O3": {
+      "accepted": 31,
+      "passed": 31,
+      "prompts": 31
+    }
+  },
+  "by_stage": {
+    "2": {
+      "accepted": 3,
+      "passed": 3,
+      "prompts": 3
+    },
+    "3": {
+      "accepted": 3,
+      "passed": 3,
+      "prompts": 3
+    },
+    "4": {
+      "accepted": 22,
+      "passed": 22,
+      "prompts": 22
+    },
+    "5": {
+      "accepted": 35,
+      "passed": 35,
+      "prompts": 35
+    }
+  },
+  "by_topic": {
+    "grids": {
+      "accepted": 17,
+      "passed": 17,
+      "prompts": 17
+    },
+    "numeric": {
+      "accepted": 2,
+      "passed": 2,
+      "prompts": 2
+    },
+    "optimization": {
+      "accepted": 16,
+      "passed": 16,
+      "prompts": 16
+    },
+    "ordering": {
+      "accepted": 9,
+      "passed": 9,
+      "prompts": 9
+    },
+    "records": {
+      "accepted": 9,
+      "passed": 9,
+      "prompts": 9
+    },
+    "sequences": {
+      "accepted": 4,
+      "passed": 4,
+      "prompts": 4
+    },
+    "signal": {
+      "accepted": 5,
+      "passed": 5,
+      "prompts": 5
+    },
+    "state-machines": {
+      "accepted": 1,
+      "passed": 1,
+      "prompts": 1
+    }
+  },
+  "combined_estimated_cost_usd": "22.10228436",
+  "combined_function_coverage": 180,
+  "combined_passed_prompts": 463,
+  "combined_training_prompt_pool": 467,
+  "cost_basis": "Reported usage for delivered responses at published shared-endpoint rates. HTTP errors returned no usage. Account invoice unverified.",
+  "endpoint": "https://api.tokenfactory.nebius.com/v1/chat/completions",
+  "estimated_cost_usd": "5.48117596",
+  "estimated_usd_by_token_type": {
+    "cached_input": "0.00422656",
+    "output": "5.2623252",
+    "uncached_input": "0.2146242"
+  },
+  "extracted_candidate_present": 63,
+  "files_sha256": {
+    "combined-passed-sft.jsonl": "ccadc67c8eb194db61197c64c8179f7624fb40ae660aa8fc494e1ddae2e90646",
+    "passed-sft.jsonl": "233a9eb8449c16d6c4aa150ad86e011bbb552bbf65adfa282ba78b5fd391ace8",
+    "per-prompt.csv": "2a5359c3933fd3230a92176edb008bad943a2059000ff1c946e621bd111dc092",
+    "traces.jsonl": "0a4585ad5c0619dcbc707d5211edb5709ec5ea577adc90f379090e2e930215d4"
+  },
+  "final_answer_present": 63,
+  "finish_reasons": {
+    "stop": 63
+  },
+  "functions_with_all_pass": 49,
+  "functions_with_any_pass": 49,
+  "gcc": "11.3.0",
+  "grade_scope": "Execution agreement with the original GCC object on the registered boundary cases and 64 seeded inputs per prompt. Passing is limited to these cases.",
+  "grader_commit": "b94aa5884e8df556d26a4f72feae0e4b1381e8b5",
+  "grader_seed": 42,
+  "max_tokens": 65536,
+  "passed": 63,
+  "previous_accepted": 400,
+  "previous_run_summary_sha256": "eea38fa5f5155c8d6fa25dbedcf2077e8b7bdbb6f8e6825bf01f6bb9afb7dbea",
+  "pricing_url": "https://nebius.com/models/zai-org/GLM-5.4",
+  "provider": "Nebius Token Factory",
+  "provider_http_errors_before_delivery": {
+    "504": 6
+  },
+  "reasoning_present": 63,
+  "recovered_for_sft": 63,
+  "reference_artifact": "gcc-sft-v1.json",
+  "reference_train_sha256": "652a7718fd72de2302b3fb0b88ba7866a4a2ec279d885e406dcac2bd65f4b653",
+  "selection": "Prior 16,384-token training responses with finish_reason length.",
+  "sft_filter": "Grader passed, finish_reason stop, nonempty provider reasoning_content and extracted C.",
+  "source_functions": 49,
+  "split": "train",
+  "teacher": "zai-org/GLM-5.4",
+  "temperature": 1.0,
+  "tools": [],
+  "turns": 1,
+  "unique_prompts": 63,
+  "usage": {
+    "cached_input": 16256,
+    "output": 1195983,
+    "prompt": 169559,
+    "reasoning": 1150257,
+    "uncached_input": 153303
+  },
+  "usd_per_million_tokens": {
+    "cached_input": "0.26",
+    "output": "4.40",
+    "uncached_input": "1.40"
+  },
+  "validation_prompts_sent": 0,
+  "verdicts": {
+    "passed": 63
+  },
+  "verdicts_by_finish": {
+    "stop": {
+      "passed": 63
+    }
+  }
+}

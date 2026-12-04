@@ -179,7 +179,7 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--seq", type=int, choices=(8192, 16384), required=True)
+    parser.add_argument("--seq", type=int, choices=(1024, 2048, 4096, 8192, 16384, 32768), required=True)
     parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--packing-seed", type=int, default=42)
     parser.add_argument("--cap-gib", type=float, default=22.1875)

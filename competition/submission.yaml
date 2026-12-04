@@ -107,8 +107,8 @@ finetune:
   recipe: ""            # path of the Halo config you trained with
   command: ""           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
+  dataset_code: "competition/decompilation/build_sft.py"      # path of the code that generated it
+  generated_with: ["OpenAI: GPT-6 (Codex)"]    # models that generated the data, each as "<service>: <model>"
   eval_command: 'python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "competition/decompilation/"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
@@ -155,7 +155,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["competition/artifacts/decompilation/hard-openrouter.json", "competition/artifacts/decompilation/inkling-hard-64k.json", "competition/artifacts/decompilation/glimmer-curriculum-16k.json", "competition/artifacts/decompilation/heldout-v1-freeze.json", "competition/artifacts/decompilation/heldout-v1-glimmer.json"]       # paths with logs, traces or profiles
+artifacts: ["competition/artifacts/decompilation/hard-openrouter.json", "competition/artifacts/decompilation/inkling-hard-64k.json", "competition/artifacts/decompilation/glimmer-curriculum-16k.json", "competition/artifacts/decompilation/heldout-v1-freeze.json", "competition/artifacts/decompilation/heldout-v1-glimmer.json", "competition/artifacts/decompilation/gcc-sft-v1.json"]       # paths with logs, traces or profiles
 agents: [{name: "Codex", model: "GPT-6"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
 limitations: "Frozen held-out function pool. Trained-model measurements and GCC-only post-training transfer are pending."     # free form: where it does not help, what it costs, what you did not test
@@ -168,3 +168,4 @@ extra:
   pilot_scope: "24 functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
   curriculum_scope: "100 functions (24 pilot, 24 hard, 52 new), 200 prompts, 4 stages, 10 topics, 17 skills"
   heldout_scope: "80 fresh functions, 320 prompts, GCC -O0/-O2/-O3 and Clang -O2. Stage counts: 3, 7, 14, 27, 29."
+  sft_pilot_scope: "200 fresh functions (180 training, 20 validation); GCC -O0/-O2/-O3; verified reference C targets."

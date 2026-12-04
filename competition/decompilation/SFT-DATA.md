@@ -39,3 +39,13 @@ Run the C reference against independent expected outputs on boundary cases, incl
 Publish SFT as a separate Hugging Face dataset with explicit `train` and `validation` splits. Each row stores two `role`/`content` objects in `messages`. In Halo, set `conversation_field: messages` and `train_on_completions_only: true`. Omit `test_size` to preserve the authored split. Use the chosen model's chat template and verify that tokenization retains the whole C definition and that assistant tokens receive loss. Track rows that exceed the sequence budget by stage and compiler. Packing and preprocessing can be chosen after measuring token lengths.
 
 After a pilot run, use GCC validation and coverage counts to decide which families to expand. A fivefold build at the proposed mix would total 900 training and 100 validation sources, including the pilot. Add new behavioral specifications when scaling.
+
+## Build the verified pilot
+
+The 200 source functions and independent witnesses live in the `sft_*.py` modules. Run the builder on x86-64 Linux with the grader's GCC, binutils and sandbox dependencies. Choose a fresh local destination.
+
+```bash
+python3.12 competition/decompilation/build_sft.py /tmp/gcc-decompilation-sft-v1
+```
+
+The output includes the dataset card, JSONL splits, a source manifest, build counts and a normalized-token overlap report. Each row labels the assistant target as verified reference C. The teacher probes and provider traces are separate artifacts, so they cannot be mistaken for the reference-supervised pilot.

@@ -1,0 +1,22 @@
+{
+  "source_counts": {
+    "train": 180,
+    "validation": 20
+  },
+  "row_counts": {
+    "train": 467,
+    "validation": 60
+  },
+  "case_seed": 42,
+  "compiler": "gcc (Ubuntu 11.3.0-1ubuntu1~22.04) 11.3.0",
+  "generated_variants": 600,
+  "split_salt": "decomp-sft-v1/",
+  "target_origin": "verified_reference_c",
+  "files_sha256": {
+    "data/train.jsonl": "652a7718fd72de2302b3fb0b88ba7866a4a2ec279d885e406dcac2bd65f4b653",
+    "data/validation.jsonl": "57a4fe77386364f9f0ff551df119b98c07865f2e6bb9acae4a3f36b37bbd063c",
+    "source-manifest.json": "1a947f36add0ebd0294627698f7709b9eeda2c9e3897a361b9793896b4420cb6",
+    "overlap-review.json": "a1c8b51e2a039b6eb8f5af7c6855bb91ae84ff1736cc1e383fc298260cb8b8db"
+  },
+  "reference_inputs_per_profile": 13619
+}

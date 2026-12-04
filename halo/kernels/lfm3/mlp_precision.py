@@ -8,11 +8,12 @@ from torch.autograd.function import once_differentiable
 from torch.nn import functional as F
 
 from halo.kernels.bf16_swiglu import bf16_swiglu
+from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU, packed_swiglu_scales
 from halo.kernels.lfm3.compact_mlp import compact_swiglu
 from halo.kernels.lfm3.row_fp8 import forward_product, fp8_product, quantize_columns, quantize_rows
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, compress_bf16, expand_bf16, quantize, scaled_mm
 
-MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block")
+MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", "packed-int4")
 
 
 class _RowFP8Linear(torch.autograd.Function):
@@ -73,9 +74,11 @@ def _unpack_gate(saved):
     return expand_bf16(*saved)
 
 
-def _forward(mlp, mode, tokens, retain, fused_gate_up, x):
+def _forward(mlp, mode, tokens, retain, fused_gate_up, scales, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
+    if mode == "packed-int4":
+        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales)
     if mode in ("compact-fp8", "compact-block"):
         return compact_swiglu(
             x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain, fused_gate_up=fused_gate_up
@@ -129,7 +132,12 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
         if fused_gate_up and (mlp.w3.weight.shape != weight.shape or mlp.w3.weight.device != weight.device):
             raise ValueError("lfm3_fused_gate_up requires matching gate and up weights on the same device")
         retain = (index + 1) * count // depth != index * count // depth
-        forward = partial(_forward, mlp, mode, tokens, retain, fused_gate_up)
+        scales = None
+        if mode == "packed-int4":
+            if torch.cuda.get_device_capability(weight.device) != (12, 0) or tokens % 128 or hidden % 128:
+                raise ValueError("packed-int4 requires SM120 and token and projection dimensions divisible by 128")
+            scales = packed_swiglu_scales(weight)
+        forward = partial(_forward, mlp, mode, tokens, retain, fused_gate_up, scales)
         _warm_and_bind(mlp, forward, weight, projections, tokens, warmed, retain=retain)
         if mode == "compact-block":
             if hasattr(layer, "self_attn"):

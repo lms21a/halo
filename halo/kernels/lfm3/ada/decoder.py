@@ -10,7 +10,7 @@ from torch.utils.checkpoint import checkpoint
 from halo.kernels.lfm3 import tensor_fp8 as fp
 from halo.kernels.lfm3.ada.matmul import half_projection
 from halo.kernels.lfm3.ada.rms_norm import SavedNorm, lfm3_rms_norm
-from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU
+from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU, packed_swiglu_scales
 from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.kernels.lfm3_rope import patch_lfm3_rotary
 
@@ -64,9 +64,7 @@ def configure_decoder(model, lengths, *, split):
         raise ValueError("Warmup requires the complete set of aligned subrow lengths")
     patch_lfm3_rotary(sys.modules[type(model).__module__], upcast=True)
     install_short_conv(model, lengths[0], additional_lengths=lengths[1:])
-    w = model.lm_head.weight
-    prod = w.new_tensor([0.25], dtype=torch.float32)
-    deriv = w.new_tensor([8.0], dtype=torch.float32)
+    prod, deriv = packed_swiglu_scales(model.lm_head.weight)
     groups = [[], []]
     for layer in model.model.layers:
         module = layer.feed_forward

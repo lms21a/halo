@@ -39,11 +39,12 @@ def check_mode(mode):
     )
     parameters = tuple(mlp.parameters())
     state_keys = list(mlp.state_dict())
-    install_mlp_precision(model, mode, 48)
+    tokens = 128 if mode == "packed-int4" else 48
+    install_mlp_precision(model, mode, tokens)
     assert all(before is after for before, after in zip(parameters, mlp.parameters(), strict=True))
     assert list(mlp.state_dict()) == state_keys and all(p.grad is None for p in parameters)
     for _ in range(2):
-        x = parameters[0].new_empty((1, 48, 128)).normal_().requires_grad_()
+        x = parameters[0].new_empty((1, tokens, 128)).normal_().requires_grad_()
         expected = _MLP.forward(mlp, x)
         actual = mlp(x)
         upstream = torch.randn_like(actual)
@@ -175,7 +176,8 @@ def check_ada_vocabulary():
 
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
-    for mode in MODES:
+    modes = [m for m in MODES if m != "packed-int4" or torch.cuda.get_device_capability() == (12, 0)]
+    for mode in modes:
         check_mode(mode)
     check_recomputed_gates()
     check_direct_weight_pack()
@@ -186,7 +188,7 @@ def run(ctx):
         ada_checks["ada_vocabulary"] = True
     return {
         "checks": {
-            **dict.fromkeys(MODES, True),
+            **dict.fromkeys(modes, True),
             **ada_checks,
             "recomputed_gates": True,
             "direct_weight_pack": True,

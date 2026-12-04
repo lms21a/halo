@@ -125,6 +125,11 @@ def _derivatives(
     tl.store(P_T + transposed, tl.trans(qp), t[None, :] < PADDED_T)
 
 
+def packed_swiglu_scales(weight):
+    """Fixed E4M3 scales for the gated activation and its reconstruction during backward."""
+    return weight.new_tensor([0.25], dtype=torch.float32), weight.new_tensor([8.0], dtype=torch.float32)
+
+
 class PackedSwiGLU(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x, gate, up, down, product_scale, derivative_scale):

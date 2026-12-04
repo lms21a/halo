@@ -9,6 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from halo.kernels.lfm3 import compact_mlp
+from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
@@ -153,6 +154,38 @@ def check_fused_gate_up():
             assert (candidate.float() - ref.float()).norm() < 0.04 * ref.float().norm()
 
 
+def check_packed_norm():
+    class Lfm3RMSNorm(nn.Module):
+        def __init__(self, width):
+            super().__init__()
+            self.weight = nn.Parameter(torch.randn(width, device="cuda", dtype=torch.bfloat16))
+            self.variance_epsilon = 1e-6
+
+        def forward(self, x):
+            states = x.float()
+            return self.weight * (
+                states * torch.rsqrt(states.square().mean(-1, keepdim=True) + self.variance_epsilon)
+            ).to(x.dtype)
+
+    model = nn.Module()
+    model.config = SimpleNamespace(model_type="lfm3", num_attention_heads=4, num_key_value_heads=2)
+    model.q_norm, model.k_norm, model.ffn_norm = Lfm3RMSNorm(128), Lfm3RMSNorm(128), Lfm3RMSNorm(2048)
+    install_packed_rms_norm(model, 128)
+    for module, heads in ((model.q_norm, 4), (model.k_norm, 2), (model.ffn_norm, 1)):
+        x = module.weight.new_empty((1, 128, heads, module.weight.numel())).normal_().requires_grad_()
+        expected = Lfm3RMSNorm.forward(module, x)
+        result = module(x)
+        assert torch.equal(result, expected)
+        upstream = torch.randn_like(result)
+        inputs = (x, module.weight)
+        for actual, ref in zip(
+            torch.autograd.grad(result, inputs, upstream), torch.autograd.grad(expected, inputs, upstream), strict=True
+        ):
+            assert max_abs_rel_err(actual, ref) < 0.02
+        with torch.no_grad():
+            assert torch.equal(module(x[:, :1]), Lfm3RMSNorm.forward(module, x[:, :1]))
+
+
 def check_ada_vocabulary():
     # More than one vocabulary tile, a masked target, and a non-unit upstream loss gradient.
     x = torch.randn(256, 256, device="cuda", dtype=torch.bfloat16)
@@ -183,6 +216,9 @@ def run(ctx):
     check_direct_weight_pack()
     check_fused_gate_up()
     ada_checks = {}
+    if torch.cuda.get_device_capability() == (12, 0):
+        check_packed_norm()
+        ada_checks["packed_rms_norm"] = True
     if torch.cuda.get_device_capability() in {(8, 9), (12, 0)}:
         check_ada_vocabulary()
         ada_checks["ada_vocabulary"] = True

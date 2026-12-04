@@ -333,6 +333,9 @@ class SFTScriptArguments(
     lfm3_fused_gate_up: bool = field(
         default=False, metadata={"help": "Fuse the two compact LFM3 MLP input projections."}
     )
+    lfm3_fused_rms_norm: bool = field(
+        default=False, metadata={"help": "Fuse RMSNorm in fixed-size packed LFM3 training on SM120."}
+    )
     lfm3_gated_conv: bool = field(
         default=False, metadata={"help": "Fuse packed LFM3 width-seven training convolutions."}
     )

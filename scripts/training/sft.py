@@ -62,6 +62,7 @@ from halo.entrypoints.script import (
     run_trainer,
     with_distributed_teardown,
 )
+from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
 from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
 from halo.kernels.lfm3.mlp_precision import install_mlp_precision
 from halo.kernels.lfm3.short_conv import install_short_conv
@@ -446,12 +447,19 @@ def main():
     tokenizer = apply_max_length(sft_config, args, model, policy.tokenizer)
     if args.lfm3_loss_chunk_multiplier is not None:
         configure_lfm3_loss_chunks(model, args.lfm3_loss_chunk_multiplier)
-    if args.lfm3_precision is not None or args.lfm3_gated_conv or args.lfm3_checkpoint_attention:
+    if (
+        args.lfm3_precision is not None
+        or args.lfm3_gated_conv
+        or args.lfm3_checkpoint_attention
+        or args.lfm3_fused_rms_norm
+    ):
         if parallelism_config.world_size != 1 or model_config.use_peft or not _packs_rows(sft_config, metadata):
             raise ValueError("LFM3 learner options require full-parameter SFT with fixed-size packed rows on one GPU")
         if sft_config.gradient_checkpointing or args.gradient_checkpointing_plan != "off":
             raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
         tokens = sft_config.max_length * sft_config.per_device_train_batch_size
+        if args.lfm3_fused_rms_norm:
+            install_packed_rms_norm(model, tokens)
         if args.lfm3_gated_conv:
             install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
         if args.lfm3_checkpoint_attention:

@@ -1,5 +1,7 @@
 """Release-rounded LFM3 RMSNorm with optional E4M3 saved activations."""
 
+from functools import partial
+
 import torch
 import triton
 import triton.language as tl
@@ -110,6 +112,45 @@ class _LFM3RMSNorm(torch.autograd.Function):
 
 def lfm3_rms_norm(x, weight, eps):
     return _LFM3RMSNorm.apply(x, weight, eps)
+
+
+def _packed_norm(module, original, rows, x):
+    if not module.training or not torch.is_grad_enabled():
+        return original(x)
+    if x.dtype != torch.bfloat16 or x.numel() != rows * module.weight.numel() or x.shape[-1] != module.weight.numel():
+        raise ValueError("Fused LFM3 RMSNorm requires its warmed BF16 pack shape")
+    return lfm3_rms_norm(x, module.weight, module.variance_epsilon)
+
+
+def install_packed_rms_norm(model, tokens):
+    """Warm one forward and backward for each hidden, query and key normalization shape."""
+    if model.config.model_type != "lfm3" or torch.cuda.get_device_capability() != (12, 0) or tokens < 1:
+        raise ValueError("Fused packed RMSNorm requires LFM3 on SM120 and a positive token count")
+    heads = {"q_norm": model.config.num_attention_heads, "k_norm": model.config.num_key_value_heads}
+    warmed = set()
+    for name, module in model.named_modules():
+        if type(module).__name__ != "Lfm3RMSNorm":
+            continue
+        weight = module.weight
+        if (
+            not weight.is_cuda
+            or weight.dtype != torch.bfloat16
+            or weight.ndim != 1
+            or weight.numel() not in (128, 2048)
+        ):
+            raise ValueError("Fused LFM3 RMSNorm requires a BF16 CUDA weight of width 128 or 2048")
+        rows = tokens * heads.get(name.rsplit(".", 1)[-1], 1)
+        shape = (rows, weight.numel())
+        forward = partial(_packed_norm, module, module.forward, rows)
+        if shape not in warmed:
+            with torch.inference_mode(False), torch.enable_grad(), torch.cuda.device(weight.device):
+                x = weight.new_ones(shape, requires_grad=True)
+                y = lfm3_rms_norm(x, weight, module.variance_epsilon)
+                torch.autograd.grad(y, (x, weight), torch.ones_like(y))
+            warmed.add(shape)
+        module.forward = forward
+    if not warmed:
+        raise ValueError("The LFM3 decoder has no supported RMSNorm modules")
 
 
 @triton.jit

@@ -193,6 +193,7 @@ def main():
         "--fused-gate-up", action="store_true", help="Fuse the candidate compact MLP gate and up projections."
     )
     parser.add_argument("--loss-chunk-multiplier", type=int, help="Liger chunk budget multiplier with --fused-loss.")
+    parser.add_argument("--fused-rms-norm", action="store_true", help="Fuse packed RMSNorm on the SM120 candidate.")
     parser.add_argument("--fused-loss", action="store_true", help="Fuse the candidate LM head and cross-entropy.")
     parser.add_argument("--seq", type=int, default=1024)
     parser.add_argument("--batch", type=int, default=1)
@@ -269,6 +270,7 @@ def main():
         "head_offload_gib": args.offload_gib,
         "head_offload_moments": args.offload_moments,
         "head_checkpoint_conv_layers": args.checkpoint_conv_layers,
+        "head_fused_rms_norm": args.fused_rms_norm,
         "head_fused_gate_up": args.fused_gate_up,
         "head_gated_conv": args.gated_conv,
         "head_checkpoint_attention": args.checkpoint_attention,
@@ -306,6 +308,8 @@ def main():
                 command.append(f"--optim_args=offload_gib={args.offload_gib}")
         if side == "head" and args.loss_chunk_multiplier is not None:
             command.append(f"--lfm3_loss_chunk_multiplier={args.loss_chunk_multiplier}")
+        if side == "head" and args.fused_rms_norm:
+            command.append("--lfm3_fused_rms_norm=true")
         if side == "head" and args.fused_gate_up:
             command.append("--lfm3_fused_gate_up=true")
         if side == "head" and args.gated_conv:

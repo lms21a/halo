@@ -20,7 +20,7 @@ Run one packed FineWeb-Edu point from a clone of the competition branch with its
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-1k-b1 --seq 1024 --batch 1
 ```
 
-On an RTX PRO 6000 Blackwell, `--precision packed-int4` uses E4M3 projections and stores both MLP gates in four bits per activation for backward. It requires a packed token count divisible by 128. The following comparison uses the Halo trainer with SDPA, fused cross-entropy and the same optimizer on both checkouts.
+On an RTX PRO 6000 Blackwell, `--precision packed-int4` uses E4M3 projections and stores both MLP gates in four bits per activation for backward. It requires a packed token count divisible by 128. Add `--fused-rms-norm` to fuse the hidden, query and key normalizations on the same card. The following comparison uses the Halo trainer with SDPA, fused cross-entropy and the same optimizer on both checkouts.
 
 ```bash
 python -m scripts.benchmarks.lfm3.compare --seq 8192 --batch 1 --precision packed-int4 \

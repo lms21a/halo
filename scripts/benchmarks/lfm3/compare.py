@@ -7,11 +7,12 @@ import os
 import statistics
 import sys
 import time
+from itertools import islice
 from pathlib import Path
 
 import torch
 import yaml
-from datasets import load_from_disk
+from datasets import DatasetDict, load_from_disk
 from huggingface_hub import snapshot_download
 from huggingface_hub.constants import HF_HUB_CACHE
 
@@ -38,6 +39,26 @@ TRAIN = "scripts/training/sft.py"
 
 def _write(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def _full_training_rows(dataset, count, length):
+    """Use the first complete rows in source order on both revisions, preserving every document boundary."""
+    train = load_from_disk(str(dataset / "train"))
+    indices = list(islice((i for i, parts in enumerate(train["seq_lengths"]) if sum(parts) == length), count))
+    if len(indices) != count:
+        raise ValueError(f"The bake holds fewer than {count} full {length}-token rows. Increase --documents.")
+    selected = train.select(indices)
+    lengths = list(selected["seq_lengths"])
+    if not any(len(parts) > 1 for parts in lengths):
+        raise ValueError("The measured rows must include multi-document rows. Increase --documents.")
+    if indices[-1] >= count:
+        # TRL wraps each packing group separately. At long contexts a group's short tail can precede step ten.
+        complete = dataset.with_name(dataset.name + "-full")
+        DatasetDict(train=selected, test=load_from_disk(str(dataset / "test"))).save_to_disk(str(complete))
+        metadata = json.loads((dataset / "metadata.json").read_text())
+        _write(complete / "metadata.json", metadata | {"total_train_examples": count})
+        dataset = complete
+    return dataset, indices, lengths
 
 
 def _prepare(base, out, point, steps, documents, environment, attention=None, *, deterministic=False):
@@ -77,15 +98,7 @@ def _prepare(base, out, point, steps, documents, environment, attention=None, *,
     status = run_launch(command, base, {**environment, "CUDA_VISIBLE_DEVICES": ""}, out / "prepare.log", 900)
     if status != FITS:
         raise RuntimeError(f"Data preparation {status}. See {out / 'prepare.log'}")
-    train = load_from_disk(str(dataset / "train"))
-    count = steps * point.batch
-    if len(train) < count:
-        raise ValueError(f"The bake holds {len(train)} rows and this point needs {count}. Increase --documents.")
-    lengths = train.select(range(count))["seq_lengths"]
-    if any(sum(parts) != point.seq for parts in lengths) or not any(len(parts) > 1 for parts in lengths):
-        raise ValueError(
-            "The measured rows must all reach --seq and include multi-document rows. Increase --documents."
-        )
+    dataset, indices, lengths = _full_training_rows(dataset, steps * point.batch, point.seq)
     recipe = {
         "model_name_or_path": model,
         "model_revision": revision,
@@ -132,7 +145,8 @@ def _prepare(base, out, point, steps, documents, environment, attention=None, *,
             "subset": "sample-10BT",
             "packing": "wrapped",
             "preparation_command": command,
-            "measured_document_lengths": list(lengths),
+            "measured_packed_row_indices": indices,
+            "measured_document_lengths": lengths,
         },
     )
 

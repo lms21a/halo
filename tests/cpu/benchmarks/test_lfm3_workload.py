@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from datasets import Dataset
+from datasets import Dataset, DatasetDict, load_from_disk
 
 from scripts.before_training.prepare_dataset import parse_args
 from scripts.benchmarks.lfm3 import compare
@@ -124,6 +124,24 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
         assert candidate == dict(recipe, optim="adamw_bnb_8bit")
         assert yaml.safe_load(path.read_text())["optim"] == "adamw_torch_fused"
     assert data["measured_document_lengths"] == [[4, 12], [15, 1]]
+
+
+def test_long_context_uses_complete_rows_in_source_order_across_packing_groups(tmp_path):
+    dataset = tmp_path / "packed"
+    train = Dataset.from_dict({"seq_lengths": [[4, 12], [3], [2, 14], [16]], "row_id": [0, 1, 2, 3]})
+    DatasetDict(train=train, test=train.select([1])).save_to_disk(str(dataset))
+    (dataset / "metadata.json").write_text(json.dumps({"total_train_examples": 4, "total_test_examples": 1}))
+    selected, indices, lengths = compare._full_training_rows(dataset, 3, 16)
+    assert indices == [0, 2, 3] and lengths == [[4, 12], [2, 14], [16]]
+    splits = load_from_disk(str(selected))
+    assert list(splits["train"]["row_id"]) == [0, 2, 3]
+    assert list(splits["test"]["row_id"]) == [1]
+    assert json.loads((selected / "metadata.json").read_text()) == {
+        "total_train_examples": 3,
+        "total_test_examples": 1,
+    }
+    with pytest.raises(ValueError, match="fewer than 4 full"):
+        compare._full_training_rows(dataset, 4, 16)
 
 
 @pytest.mark.parametrize("offload", [["--offload-moments"], ["--offload-gib", "0"]])

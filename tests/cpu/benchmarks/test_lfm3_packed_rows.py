@@ -24,3 +24,7 @@ def test_document_split(lengths, expected):
     assert torch.equal(torch.cat([t[:, :n] for t, _, _, n in split], 1), ids)
     assert torch.equal(torch.cat([p[:, :n] for _, p, _, n in split], 1), pos)
     assert torch.equal(torch.cat(shifted, 1), pad(labels[:, 1:], (0, 1), value=-100))
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

@@ -29,3 +29,7 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
 def test_rtx_pro_6000_requires_positive_shape(length, batch):
     with pytest.raises(ValueError, match="positive"):
         comparison_flags(length, batch)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

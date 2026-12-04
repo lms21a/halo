@@ -69,14 +69,14 @@ def configure_decoder(model, lengths, *, split):
     deriv = w.new_tensor([8.0], dtype=torch.float32)
     groups = [[], []]
     for layer in model.model.layers:
-        mlp = layer.feed_forward
-        mlp.forward = partial(_mlp, mlp, prod, deriv)
+        module = layer.feed_forward
+        module.forward = partial(_mlp, module, prod, deriv)
         attention = layer.is_attention_layer
         sublayer = layer.self_attn if attention else layer.conv
         groups[int(attention)].append(sublayer)
         for name in ("q_proj", "o_proj") if attention else ("in_proj", "out_proj"):
-            proj = getattr(sublayer, name)
-            proj.forward = partial(_projection, proj, attention, split)
+            linear = getattr(sublayer, name)
+            linear.forward = partial(_projection, linear, attention, split)
     if split:
         for group in groups:
             for index, module in enumerate(group):

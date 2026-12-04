@@ -114,6 +114,9 @@ def test_shared_recipe_and_base_preparation_cli(monkeypatch, tmp_path, attention
     candidate = yaml.safe_load(compare._head_recipe(path, True).read_text())
     assert candidate["liger_kernel_config"].pop("fused_linear_cross_entropy") is True
     assert candidate == yaml.safe_load(path.read_text()) == recipe
+    candidate = yaml.safe_load(compare._head_recipe(path, False, attention="flex_attention").read_text())
+    assert candidate == dict(recipe, attn_implementation="flex_attention")
+    assert yaml.safe_load(path.read_text()) == recipe
     for fused_loss in (False, True):
         candidate = yaml.safe_load(compare._head_recipe(path, fused_loss, adamw_8bit=True).read_text())
         if fused_loss:

@@ -1,5 +1,11 @@
 # Profiling packed LFM3 SFT on a single RTX PRO 6000
 
+## Corrected training results
+
+The corrected NVFP4 recipe reached 35,780 tokens/s at 8K, 38,198 at 16K and 39,733 at 32K. Each value is the median of three unprofiled launches on the same card as its control. The throughput gains over the previous NVFP4 recipe were 11.5%, 14.5% and 14.5%. All three points passed the reference checks. Both LFM3 GPU test suites passed. At 32K the full step fell from 941.0 to 819.6 ms. [Training results](benchmark.csv) · [Profile comparison](profile-comparison.csv) · [16K and 32K recordings, GPU tests and Chrome traces](qualified-long-records.tar.gz)
+
+## Profiling the previous recipe
+
 The MLP was the largest component at each measured length. These traces cover step six of ten in the ordinary Halo trainer running the [NVFP4 backward experiment](../lfm3-nvfp4/). Each launch started from the same pinned release and used batch one, the packed FineWeb-Edu rows, FlexAttention and fused PyTorch AdamW. The losses and input and layout digests matched the earlier NVFP4 runs. The trace includes the optimizer and the wait for the next batch.
 
 | Context | Profiled step | GPU busy | MLP | Vocabulary projection and loss | Normalization | FlexAttention | Optimizer |

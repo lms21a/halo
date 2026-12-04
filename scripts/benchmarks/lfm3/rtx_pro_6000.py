@@ -17,12 +17,13 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
         raise ValueError("Sequence length and batch size must be positive")
     if sequence_length * batch_size <= 1024:
         return ["--precision", "bf16", "--gated-conv"]
+    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384)
     flags = [
         "--precision",
-        "compact-fp8",
+        "packed-int4" if packed_mlp else "compact-fp8",
         "--gated-conv",
         "--fused-loss",
-        "--fused-gate-up",
+        "--fused-rms-norm" if packed_mlp else "--fused-gate-up",
         "--loss-chunk-multiplier",
         "16",
     ]

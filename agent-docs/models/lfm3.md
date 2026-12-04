@@ -20,14 +20,16 @@ Run one packed FineWeb-Edu point from a clone of the competition branch with its
 python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-1k-b1 --seq 1024 --batch 1
 ```
 
-On an RTX PRO 6000 Blackwell, `--precision packed-int4` uses E4M3 projections and stores both MLP gates in four bits per activation for backward. It requires a packed token count divisible by 128. Add `--fused-rms-norm` to fuse the hidden, query and key normalizations on the same card. The following comparison uses the Halo trainer with SDPA, fused cross-entropy and the same optimizer on both checkouts.
+On an RTX PRO 6000 Blackwell, `--precision packed-int4` uses E4M3 projections and stores both MLP gates in four bits per activation for backward. It requires a packed token count divisible by 128. Add `--fused-rms-norm` to fuse the hidden, query and key normalizations on the same card. Both checkouts run the Halo trainer with SDPA and fused PyTorch AdamW. The candidate also uses fused cross-entropy.
 
 ```bash
 python -m scripts.benchmarks.lfm3.compare --seq 8192 --batch 1 --precision packed-int4 \
-  --gated-conv --fused-loss --loss-chunk-multiplier 16 --out /scratch/lfm3-packed-mlp-8k
+  --gated-conv --fused-loss --fused-rms-norm --loss-chunk-multiplier 16 --out /scratch/lfm3-packed-mlp-8k
 ```
 
-Add `--attention flash_attention_2` to use FlashAttention 2 on both revisions. The driver exports the manifest's base commit and bakes the dataset once. It runs both checkouts on the same rows, writes the per-launch logs and records median seconds per step and loss checks in `comparison.json`.
+The RTX PRO 6000 preset selects these flags for a single 8K or 16K row. Run `python -m scripts.benchmarks.lfm3.rtx_pro_6000 --seq 8192 --batch 1 --out /scratch/lfm3-blackwell-8k` to reproduce it.
+
+The driver applies `--attention` to both revisions. Stock Halo refuses an explicit FlashAttention request for this remote-code sliding-window model. The Blackwell trainer preset uses SDPA. The packed development replay below passes document boundaries directly to FlashAttention 2. The driver exports the manifest's base commit and bakes the dataset once. It runs both checkouts on the same rows, writes the per-launch logs and records median seconds per step and loss checks in `comparison.json`.
 
 The [reference loss checks](../optimization/reference-benchmarks.md) judge the first step, the later steps and the mean loss across repeats. The step-1 gradient norm is diagnostic. Pass `--report-loss-drift-pct 0.05` to run deterministically and record how many paired steps exceed 0.05% separately from the verdict.
 

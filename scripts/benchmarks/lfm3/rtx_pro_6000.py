@@ -22,15 +22,20 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     precision = "compact-fp8"
     if packed_mlp:
         precision = "packed-int4" if sequence_length == 65536 else "nvfp4-backward"
+    elif batch_size > 1 and 8192 <= tokens <= 32768 and tokens % 128 == 0:
+        precision = "nvfp4-mlp"
     flags = [
         "--precision",
         precision,
         "--gated-conv",
         "--fused-loss",
-        "--fused-rms-norm" if packed_mlp else "--fused-gate-up",
         "--loss-chunk-multiplier",
         "16",
     ]
+    if packed_mlp:
+        flags.append("--fused-rms-norm")
+    elif precision == "compact-fp8":
+        flags.append("--fused-gate-up")
     if tokens >= 8192:
         flags.extend(["--head-attention", "flex_attention"])
     if sequence_length == 65536 and batch_size == 1:

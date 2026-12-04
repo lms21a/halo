@@ -80,8 +80,12 @@ def _paired_projections(
         x = tl.load(inputs + block * BK)
         g = tl.load(GATE + weights + block * BK)
         u = tl.load(UP + weights + block * BK)
-        gate += tl.dot(x, tl.trans(g), out_dtype=tl.float16).to(tl.float32)
-        up += tl.dot(x, tl.trans(u), out_dtype=tl.float16).to(tl.float32)
+        if SAVE_GATES:
+            gate = tl.dot(x, tl.trans(g), gate)
+            up = tl.dot(x, tl.trans(u), up)
+        else:
+            gate += tl.dot(x, tl.trans(g), out_dtype=tl.float16).to(tl.float32)
+            up += tl.dot(x, tl.trans(u), out_dtype=tl.float16).to(tl.float32)
     gate *= tl.load(SX) * tl.load(SG)
     up *= tl.load(SX) * tl.load(SU)
     _store_gate_buffers(
@@ -181,14 +185,19 @@ class PackedSwiGLU(torch.autograd.Function):
         )
         scales = derivative_scale if use_nvfp4 else flat.new_empty((t, 2 * n // 128), dtype=torch.float32)
         prod = flat.new_empty((t, n), dtype=torch.float8_e4m3fn)
-        xq, sx = pack(flat)[0]
+        if use_nvfp4:
+            (xq, sx), (xt, xscale) = nvfp4.pack_mixed(flat, fp.tensor_scale(flat) * 32.0)
+        else:
+            xq, sx = pack(flat)[0]
         gq, sg = pack(gate)[0]
         uq, su = pack(up)[0]
-        _paired_projections[(t // 64 * (n // 128),)](
-            xq, gq, uq, sx, sg, su, prod, values, scales, t, n, h, 64, 64, 128, use_nvfp4, num_warps=4, num_stages=3
+        bt, bc = (128, 64) if use_nvfp4 else (64, 128)
+        _paired_projections[(t // bt * (n // bc),)](
+            xq, gq, uq, sx, sg, su, prod, values, scales, t, n, h, bt, 64, bc, use_nvfp4, num_warps=4, num_stages=3
         )
         ctx.use_nvfp4 = use_nvfp4
-        xt, xscale = nvfp4.pack_transposed(flat) if use_nvfp4 else pack(flat, row=False, column=True)[1]
+        if not use_nvfp4:
+            xt, xscale = pack(flat, row=False, column=True)[1]
         ctx.save_for_backward(gate, up, down, xt, xscale, values, scales, derivative_scale)
         return fp.scaled_mm((prod, product_scale), fp.quantize(down)[0]).reshape_as(x)
 
@@ -198,8 +207,8 @@ class PackedSwiGLU(torch.autograd.Function):
         gate, up, down, xt, xscale, values, scales, ps = ctx.saved_tensors
         flat = upstream.reshape(-1, upstream.size(-1))
         if ctx.use_nvfp4:
-            dy = pack(flat)[0]
-            dyt = nvfp4.pack_transposed(flat.contiguous(), 65536.0)
+            flat = flat.contiguous()
+            dy, dyt = nvfp4.pack_mixed(flat, fp.tensor_scale(flat) * 32.0, 65536.0)
         else:
             dy, dyt = pack(flat, column=True)
         dp = product(dy, pack(down, row=False, column=True)[1])
@@ -209,7 +218,7 @@ class PackedSwiGLU(torch.autograd.Function):
             grad = nvfp4.buffers(dp, t, 2 * n)
             gate_columns = nvfp4.buffers(dp, 2 * n, t)
             down_columns = nvfp4.buffers(dp, n, t)
-            _derivatives[(n // 128, t // 16)](
+            _derivatives[(n // 64, t // 32)](
                 values,
                 scales,
                 dp,
@@ -221,8 +230,8 @@ class PackedSwiGLU(torch.autograd.Function):
                 t,
                 t,
                 n,
-                16,
-                128,
+                32,
+                64,
                 grad[1],
                 gate_columns[1],
                 down_columns[1],

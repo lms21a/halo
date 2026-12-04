@@ -13,7 +13,9 @@ from halo.kernels.lfm3.compact_mlp import compact_swiglu
 from halo.kernels.lfm3.row_fp8 import forward_product, fp8_product, quantize_columns, quantize_rows
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, compress_bf16, expand_bf16, quantize, scaled_mm
 
-MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", "packed-int4", "nvfp4-backward")
+_NVFP4_MODES = ("nvfp4-backward", "nvfp4-mlp")
+_PACKED_MODES = ("packed-int4", *_NVFP4_MODES)
+MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", *_PACKED_MODES)
 
 
 class _RowFP8Linear(torch.autograd.Function):
@@ -77,8 +79,8 @@ def _unpack_gate(saved):
 def _forward(mlp, mode, tokens, retain, fused_gate_up, scales, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
-    if mode in ("packed-int4", "nvfp4-backward"):
-        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales, mode == "nvfp4-backward")
+    if mode in _PACKED_MODES:
+        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales, mode in _NVFP4_MODES)
     if mode in ("compact-fp8", "compact-block"):
         return compact_swiglu(
             x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain, fused_gate_up=fused_gate_up
@@ -133,7 +135,7 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
             raise ValueError("lfm3_fused_gate_up requires matching gate and up weights on the same device")
         retain = (index + 1) * count // depth != index * count // depth
         scales = None
-        if mode in ("packed-int4", "nvfp4-backward"):
+        if mode in _PACKED_MODES:
             if torch.cuda.get_device_capability(weight.device) != (12, 0) or tokens % 128 or hidden % 128:
                 raise ValueError(f"{mode} requires SM120 and token and projection dimensions divisible by 128")
             scales = packed_swiglu_scales(weight)

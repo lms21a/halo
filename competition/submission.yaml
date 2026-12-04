@@ -34,7 +34,7 @@ partner_tracks: []
 title: "Packed LFM3 text SFT on RTX PRO 6000 Blackwell"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The RTX preset saves MLP gates in FP8 at the target long-row lengths and uses NVFP4 for selected MLP and vocabulary backward products. Selective convolution checkpointing reduces activation memory at the longest fitting length."
+description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The RTX preset saves MLP gates in FP8 at the target long-row lengths and uses NVFP4 for selected MLP and vocabulary backward products. Aligned multi-row updates can use the NVFP4 MLP alone. Selective convolution checkpointing reduces activation memory at the longest fitting length."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it

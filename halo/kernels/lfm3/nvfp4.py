@@ -25,9 +25,13 @@ def pack_tile(
     divisor = scale.to(tl.float32)[:, None]
     reciprocal = 1.0 / divisor
     estimate = blocks * reciprocal
-    remainder = tl.fma(-estimate, divisor, blocks)
-    normalized = tl.fma(remainder, reciprocal, estimate)
-    normalized = tl.where(blocks == 0.0, blocks, normalized)
+    if BF16_INPUT:
+        # BF16 inputs and E4M3 divisors leave each E2M1 midpoint distinct after FP16 rounding.
+        normalized = estimate.to(tl.float16).to(tl.float32)
+    else:
+        remainder = tl.fma(-estimate, divisor, blocks)
+        normalized = tl.fma(remainder, reciprocal, estimate)
+        normalized = tl.where(blocks == 0.0, blocks, normalized)
     lo, hi = tl.split(tl.reshape(normalized, (R, C // 2, 2)))
     byte = tl.inline_asm_elementwise(
         asm="{ .reg .b8 p; cvt.rn.satfinite.e2m1x2.f32 p, $2, $1; mov.b32 $0, {p,0,0,0}; }",
@@ -70,6 +74,27 @@ def pack_transposed(x, multiplier=1.0):
     packed, scales = buffers(x, cols, rows)
     _transpose[(rows // 32, cols // 64)](x, packed, scales, rows, cols, multiplier)
     return packed, scales
+
+
+@triton.jit
+def _mixed(X, ROW, SCALE, Q, S, T: tl.constexpr, H: tl.constexpr, MULT: tl.constexpr):
+    t = tl.program_id(1) * 32 + tl.arange(0, 32)
+    h = tl.program_id(0) * 64 + tl.arange(0, 64)
+    offset = t[:, None] * H + h[None, :]
+    x = tl.load(X + offset).to(tl.float32)
+    tl.store(ROW + offset, (x / tl.load(SCALE)).to(tl.float8e4nv))
+    pack_tile(tl.trans(x) * MULT, Q, S, h, t, T, 64, 32, True)
+
+
+def pack_mixed(x, scale, multiplier=1.0):
+    """Pack an aligned BF16 matrix for both the FP8 product and the transposed NVFP4 gradient."""
+    t, h = x.shape
+    if not x.is_contiguous() or t % 128 or h % 128 or x.dtype != torch.bfloat16:
+        raise ValueError("Mixed packing requires contiguous, 128-aligned BF16 operands")
+    row = torch.empty_like(x, dtype=torch.float8_e4m3fn)
+    columns, scales = buffers(x, h, t)
+    _mixed[(h // 64, t // 32)](x, row, scale, columns, scales, t, h, multiplier)
+    return (row, scale), (columns, scales)
 
 
 @triton.jit

@@ -1,0 +1,182 @@
+{
+  "accepted": 400,
+  "answer_fields_by_finish": {
+    "length": {
+      "responses": 63,
+      "with_final_answer": 3,
+      "with_reasoning": 63
+    },
+    "stop": {
+      "responses": 404,
+      "with_final_answer": 404,
+      "with_reasoning": 404
+    }
+  },
+  "by_representative_compiler_variant": {
+    "gcc-O0": {
+      "accepted": 167,
+      "passed": 167,
+      "prompts": 180
+    },
+    "gcc-O2": {
+      "accepted": 158,
+      "passed": 158,
+      "prompts": 180
+    },
+    "gcc-O3": {
+      "accepted": 75,
+      "passed": 75,
+      "prompts": 107
+    }
+  },
+  "by_stage": {
+    "1": {
+      "accepted": 18,
+      "passed": 18,
+      "prompts": 18
+    },
+    "2": {
+      "accepted": 41,
+      "passed": 41,
+      "prompts": 44
+    },
+    "3": {
+      "accepted": 111,
+      "passed": 111,
+      "prompts": 114
+    },
+    "4": {
+      "accepted": 136,
+      "passed": 136,
+      "prompts": 159
+    },
+    "5": {
+      "accepted": 94,
+      "passed": 94,
+      "prompts": 132
+    }
+  },
+  "by_topic": {
+    "grids": {
+      "accepted": 48,
+      "passed": 48,
+      "prompts": 67
+    },
+    "numeric": {
+      "accepted": 31,
+      "passed": 31,
+      "prompts": 33
+    },
+    "optimization": {
+      "accepted": 71,
+      "passed": 71,
+      "prompts": 88
+    },
+    "ordering": {
+      "accepted": 40,
+      "passed": 40,
+      "prompts": 49
+    },
+    "records": {
+      "accepted": 52,
+      "passed": 52,
+      "prompts": 62
+    },
+    "representation": {
+      "accepted": 21,
+      "passed": 21,
+      "prompts": 21
+    },
+    "sequences": {
+      "accepted": 50,
+      "passed": 50,
+      "prompts": 54
+    },
+    "signal": {
+      "accepted": 26,
+      "passed": 26,
+      "prompts": 31
+    },
+    "state-machines": {
+      "accepted": 44,
+      "passed": 44,
+      "prompts": 45
+    },
+    "text": {
+      "accepted": 17,
+      "passed": 17,
+      "prompts": 17
+    }
+  },
+  "cost_basis": "Reported token usage for the delivered responses at published shared-endpoint rates.",
+  "endpoint": "https://api.tokenfactory.nebius.com/v1/chat/completions",
+  "estimated_cost_usd": "16.62110840",
+  "estimated_usd_by_token_type": {
+    "cached_input": "0.0053248",
+    "output": "15.8158264",
+    "uncached_input": "0.7999572"
+  },
+  "extracted_candidate_present": 407,
+  "files_sha256": {
+    "passed-sft.jsonl": "952f89e06e1bd4f5c2731e4df04f0ecea84cb3b657307af39ffbda5537f0fb74",
+    "per-prompt.csv": "4f42add67be70dface0f7bf0b97423128e14e13711430e8fa33af7ea1a5b9f84",
+    "traces.jsonl": "aeda145b692c8d0a909a03443dc1e1c02e98dddf4ce68875bf7000d91c5ffb1f"
+  },
+  "final_answer_present": 407,
+  "finish_reasons": {
+    "length": 63,
+    "stop": 404
+  },
+  "functions_with_all_pass": 129,
+  "functions_with_any_pass": 179,
+  "gcc": "11.3.0",
+  "grade_scope": "Execution agreement with the original GCC object on the registered boundary cases and 64 seeded inputs per prompt. Passing is limited to these cases.",
+  "grader_commit": "b94aa5884e8df556d26a4f72feae0e4b1381e8b5",
+  "grader_seed": 42,
+  "max_tokens": 16384,
+  "passed": 400,
+  "pricing_url": "https://nebius.com/models/zai-org/GLM-5.4",
+  "provider": "Nebius Token Factory",
+  "provider_http_errors_before_delivery": {
+    "529": 33
+  },
+  "reasoning_present": 467,
+  "reference_artifact": "gcc-sft-v1.json",
+  "reference_train_sha256": "652a7718fd72de2302b3fb0b88ba7866a4a2ec279d885e406dcac2bd65f4b653",
+  "sft_filter": "Grader passed, finish_reason stop, nonempty provider reasoning_content and extracted C.",
+  "source_functions": 180,
+  "split": "train",
+  "teacher": "zai-org/GLM-5.4",
+  "temperature": 1.0,
+  "tools": [],
+  "turns": 1,
+  "unique_prompts": 467,
+  "usage": {
+    "cached_input": 20480,
+    "output": 3594506,
+    "prompt": 591878,
+    "reasoning": 3372756,
+    "uncached_input": 571398
+  },
+  "usd_per_million_tokens": {
+    "cached_input": "0.26",
+    "output": "4.40",
+    "uncached_input": "1.40"
+  },
+  "validation_prompts_sent": 0,
+  "verdicts": {
+    "compile_error": 65,
+    "passed": 400,
+    "wrong_output": 2
+  },
+  "verdicts_by_finish": {
+    "length": {
+      "compile_error": 63
+    },
+    "stop": {
+      "compile_error": 2,
+      "passed": 400,
+      "wrong_output": 2
+    }
+  }
+}

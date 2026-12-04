@@ -64,3 +64,11 @@ python competition/decompilation/pilot.py grade --suite heldout --first-c-block 
 ```
 
 Use independently generated functions compiled by GCC for post-training. Reserve every held-out source, its near duplicates, prompts, model responses and grader feedback for evaluation. A new compiler column in the base model measures compiler sensitivity. A transfer result requires a GCC-only trained checkpoint scored on the same Clang column.
+
+The [SFT build plan](SFT-DATA.md) assigns independent source functions to GCC training and validation.
+
+To prepare the Hugging Face release, run the exporter from the checkout root with a new local destination. It writes the frozen test split, reference C, dataset card, compiler and case hashes, Glimmer baseline and offline grader. With the original prompt JSONL available, append `--prompts /path/to/heldout-prompts.jsonl` to reuse and verify those bytes. Otherwise it rebuilds all prompts with the frozen toolchain.
+
+```bash
+python3.12 competition/decompilation/export_hf_eval.py /tmp/heldout-decompilation-v1
+```

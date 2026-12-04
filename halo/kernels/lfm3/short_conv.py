@@ -106,7 +106,7 @@ def _training_forward(
 
 def _packed_conv(conv, tokens, hidden_states, attention_mask, seq_idx):
     batch, length, hidden = hidden_states.shape
-    if batch * length != tokens or hidden_states.dtype != torch.bfloat16:
+    if batch * length not in tokens or hidden_states.dtype != torch.bfloat16:
         raise ValueError(f"LFM3 gated convolution expects a packed batch of {tokens} BF16 tokens")
     if attention_mask is not None:
         hidden_states = hidden_states * attention_mask.unsqueeze(-1).to(hidden_states.dtype)
@@ -118,7 +118,7 @@ def _packed_conv(conv, tokens, hidden_states, attention_mask, seq_idx):
     return conv.out_proj(_GatedFilter.apply(raw, conv.conv.weight, docs))
 
 
-def install_short_conv(model, tokens, *, checkpoint_layers=0):
+def install_short_conv(model, tokens, *, checkpoint_layers=0, additional_lengths=()):
     """Bind the training filter after warming each distinct width. Keep the release cache and evaluation paths."""
     if model.config.model_type != "lfm3" or tokens <= 0:
         raise ValueError("LFM3 gated convolution requires LFM3 and a positive packed token count")
@@ -128,6 +128,9 @@ def install_short_conv(model, tokens, *, checkpoint_layers=0):
     depth = len(convs)
     if not 0 <= checkpoint_layers <= depth:
         raise ValueError(f"lfm3_checkpoint_conv_layers must be between 0 and {depth}")
+    lengths = frozenset((tokens, *additional_lengths))
+    if any(length <= 0 for length in lengths):
+        raise ValueError("LFM3 convolution requires positive packed token counts")
     warmed = set()
     for index, module in enumerate(convs):
         weight = module.conv.weight
@@ -142,11 +145,12 @@ def install_short_conv(model, tokens, *, checkpoint_layers=0):
         key = (weight.device, weight.size(0))
         if key not in warmed:
             with torch.inference_mode(False), torch.enable_grad(), torch.cuda.device(weight.device):
-                raw = weight.new_zeros((1, tokens, 3 * weight.size(0)), requires_grad=True)
-                docs = raw.new_zeros((1, tokens), dtype=torch.int32)
-                probe = weight.detach().requires_grad_()
-                out = _GatedFilter.apply(raw, probe, docs)
-                torch.autograd.grad(out, (raw, probe), torch.ones_like(out))
+                for length in sorted(lengths):
+                    raw = weight.new_zeros((1, length, 3 * weight.size(0)), requires_grad=True)
+                    docs = raw.new_zeros((1, length), dtype=torch.int32)
+                    probe = weight.detach().requires_grad_()
+                    out = _GatedFilter.apply(raw, probe, docs)
+                    torch.autograd.grad(out, (raw, probe), torch.ones_like(out))
             warmed.add(key)
         recompute = (index + 1) * checkpoint_layers // depth != index * checkpoint_layers // depth
-        module.forward = partial(_training_forward, module, module.forward, tokens, recompute)
+        module.forward = partial(_training_forward, module, module.forward, lengths, recompute)

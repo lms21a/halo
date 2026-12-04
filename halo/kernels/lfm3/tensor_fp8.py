@@ -145,7 +145,7 @@ def backward_weight(weight):
     return columns[:, : weight.size(0)], scale
 
 
-def backward_weight_pair(gate, up):
+def backward_weight_pair(gate, up, *, scale_multiplier=1.0):
     """Pack aligned gate and up matrices side by side in the dX operand, sharing the scale of their concatenation."""
     rows, width = gate.shape
     if gate.shape != up.shape or rows % 32 or not gate.is_contiguous() or not up.is_contiguous():
@@ -154,6 +154,8 @@ def backward_weight_pair(gate, up):
     maxima = gate.new_empty(2 * blocks, dtype=torch.float32)
     _absolute_maximum[(blocks, 2)](gate, maxima, gate.numel(), 4096, up, num_warps=8)
     scale = scale_from_maxima(maxima)
+    if scale_multiplier != 1.0:
+        scale = scale * scale_multiplier
     columns = gate.new_empty((width, 2 * rows), dtype=torch.float8_e4m3fn)
     _convert[(rows // 32, triton.cdiv(width, 128), 2)](
         gate, scale, columns, scale, rows, width, 2 * rows, False, True, 32, 128, up, num_warps=4

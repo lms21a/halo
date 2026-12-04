@@ -155,11 +155,11 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/development/lfm3-ada/"]       # paths with logs, traces or profiles
 agents:
   - {name: "Codex", model: "GPT-6"}
 notes: ""           # free form: anything else the judges should know
-limitations: "Text SFT only. Full-model GPU validation and the competition step-time sweep are pending."
+limitations: "Text SFT only. The Ada replay uses a local training loop. Full-model validation through the Halo trainer on competition hardware and the competition sweep are pending."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

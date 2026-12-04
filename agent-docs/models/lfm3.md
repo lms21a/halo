@@ -82,3 +82,18 @@ python -m scripts.benchmarks.lfm3.compare --out /scratch/lfm3-8k-offload --seq 8
 ```
 
 Use `--offload-gib 4` in place of `--offload-moments` to cap host moment pairs at 4 GiB. Retaining more MLP gates increases GPU memory use at a given host budget.
+
+### Local Ada replay
+
+The RTX 4090 development benchmark trains the pinned LFM3 release on single-GPU, batch-one FineWeb-Edu packs. Run one fresh process per measurement. Use a new output filename on scratch each time.
+
+```bash
+PYTORCH_ALLOC_CONF=expandable_segments:True python -m scripts.benchmarks.lfm3.ada \
+  --seq 8192 --packing-seed 42 --out /scratch/lfm3-ada-8k.json
+```
+
+Select 8,192 or 16,384 tokens with `--seq`. Add `--reference` to run BF16 on the same rows, or `--local-files-only` to use a cached checkpoint and dataset. The default run records ten full optimizer updates and times steps six through ten. Compare the batch hash and loss series for each packing seed. The allocator cap is 22.1875 GiB.
+
+The Ada path saves the two MLP gates in four bits each, accumulates short E4M3 products into FP32, and computes cross-entropy over the full vocabulary. The nonpaged AdamW update clips once per row and keeps the optimizer state on the GPU. At 16K, the benchmark can split a pack at the document boundary nearest its midpoint. Each subrow contributes in proportion to its supervised target count. Longer subrows use selective checkpointing. A single document keeps all of its attention edges.
+
+This replay exercises Halo kernels through a local training loop. Use the step-time comparison above for measurements through the Halo SFT trainer on competition hardware.

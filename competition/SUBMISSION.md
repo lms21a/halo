@@ -4,13 +4,13 @@ Team lead: @lms21a
 
 This project enters `opt-hf` in the `sft-step-time` category with `LiquidAI/LFM3-1.7B`. The public submission branch is undecided.
 
-The single-GPU SFT recipe uses LiquidAI's text decoder, including its gated short convolutions and sliding-window attention. Halo fuses the SiLU activation and gate product in each decoder MLP. The development benchmark keeps the forward projections in BF16, saves the gates in INT8 groups of 128 and uses tensor-scaled E4M3 for the MLP backward products. An optional kernel computes both input projections and SwiGLU together. The MLP packs the two projection weights directly into one E4M3 backward operand. A second kernel rotates queries and keys together using the release tables for full and sliding attention. Both revisions use the release RMSNorm.
+The single-GPU SFT recipe uses LiquidAI's text decoder, including its gated short convolutions and sliding-window attention. Halo fuses the SiLU activation and gate product in each decoder MLP. The development benchmark keeps the forward projections in BF16, saves the gates in INT8 groups of 128 and uses tensor-scaled E4M3 for the MLP backward products. An optional kernel computes both input projections and SwiGLU together. The MLP packs the two projection weights directly into one E4M3 backward operand. A second kernel rotates queries and keys together using the release tables for full and sliding attention. The competition comparison uses the release RMSNorm on both revisions.
 
 The default comparison uses release cross-entropy. Optional memory experiments fuse the head and cross-entropy with Liger or recompute selected MLP gate projections during backward. The fused loss can score more tokens per vocabulary projection by increasing its chunk budget. Halo can fuse the width-seven convolution with its gates and checkpoint selected convolutions or the attention sublayers.
 
 ## Measurement
 
-Validation on competition hardware and the full step-time sweep are pending. The [development benchmark](../scripts/benchmarks/lfm3/compare.py) compares one sequence length and batch size against unmodified Halo using the same packed FineWeb-Edu rows. The judged reproduction command is pending.
+Validation on competition hardware and the full step-time sweep are pending. The [development benchmark](../scripts/benchmarks/lfm3/compare.py) compares one sequence length and batch size against unmodified Halo using the same packed FineWeb-Edu rows. The judged reproduction command is pending. The [local Ada replay](../agent-docs/models/lfm3.md#local-ada-replay) uses bounded FP8 products, a tiled full-vocabulary loss and GPU-resident AdamW. It can split packed rows between documents and checkpoint longer pieces. The [development records](development/lfm3-ada/) include each packing and failed trial.
 
 ## What it builds on
 

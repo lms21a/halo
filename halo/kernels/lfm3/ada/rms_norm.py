@@ -1,0 +1,147 @@
+"""Release-rounded LFM3 RMSNorm with optional E4M3 saved activations."""
+
+import torch
+import triton
+import triton.language as tl
+from liger_kernel.ops.rms_norm import rms_norm_backward
+from liger_kernel.ops.utils import calculate_settings
+from torch.autograd.function import once_differentiable
+from triton.language.extra.cuda.libdevice import rsqrt
+
+
+@triton.jit
+def _forward(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, Q=None):
+    row = tl.program_id(0)
+    lane = tl.arange(0, 32)
+    a0 = tl.full((32,), 0.0, tl.float32)
+    a1 = tl.full((32,), 0.0, tl.float32)
+    a2 = tl.full((32,), 0.0, tl.float32)
+    a3 = tl.full((32,), 0.0, tl.float32)
+    # Match PyTorch CUDA Reduce.cuh's input-vectorized mean: one warp
+    # per row, four serial accumulators, then a descending warp reduction.
+    for block in tl.static_range(H // 128):
+        base = row * H + block * 128 + lane * 4
+        x0 = tl.load(X + base).to(tl.float32)
+        x1 = tl.load(X + base + 1).to(tl.float32)
+        x2 = tl.load(X + base + 2).to(tl.float32)
+        x3 = tl.load(X + base + 3).to(tl.float32)
+        a0 = a0 + x0 * x0
+        a1 = a1 + x1 * x1
+        a2 = a2 + x2 * x2
+        a3 = a3 + x3 * x3
+    total = tl.sum(((a0 + a1) + a2) + a3, 0)
+    scale = rsqrt(total / H + EPS)
+    tl.store(RSTD + row, scale)
+    col = tl.arange(0, H)
+    x = tl.load(X + row * H + col).to(tl.float32)
+    if Q is not None:
+        tl.store(Q + row * H + col, (x * scale * 8.0).to(tl.float8e4nv))
+    normalized = (x * scale).to(X.dtype.element_ty).to(tl.float32)
+    weight = tl.load(W + col).to(tl.float32)
+    tl.store(Y + row * H + col, normalized * weight)
+
+
+@triton.jit
+def _square(X, Y, N: tl.constexpr, BLOCK: tl.constexpr):
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    x = tl.load(X + index, index < N, other=0.0).to(tl.float32)
+    tl.store(Y + index, x * x, index < N)
+
+
+@triton.jit
+def _apply(X, W, RSTD, Y, N: tl.constexpr, H: tl.constexpr, BLOCK: tl.constexpr):
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    x = tl.load(X + index, index < N, other=0.0).to(tl.float32)
+    scale = tl.load(RSTD + index // H, index < N, other=0.0)
+    normalized = (x * scale).to(X.dtype.element_ty).to(tl.float32)
+    weight = tl.load(W + index % H).to(tl.float32)
+    tl.store(Y + index, normalized * weight, index < N)
+
+
+class _LFM3RMSNorm(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, weight, eps):
+        source = x.contiguous()
+        rows = source.numel() // source.shape[-1]
+        if (
+            source.dtype == torch.bfloat16
+            and source.shape[-1] in (128, 2048)
+            and rows >= 16
+            and torch.__version__.startswith("2.10.")
+        ):
+            output = torch.empty_like(source)
+            rstd = torch.empty(rows, device=source.device, dtype=torch.float32)
+            _forward[(rows,)](source, weight, output, rstd, source.shape[-1], eps, num_warps=4, enable_fp_fusion=False)
+            ctx.save_for_backward(source, weight, rstd)
+            return output
+        # Keep the exact reference mean reduction and rsqrt. Fuse only the
+        # casts/pointwise operations surrounding them, including the BF16
+        # rounding before multiplication by the learned weight.
+        squared = torch.empty_like(source, dtype=torch.float32)
+        _square[(triton.cdiv(source.numel(), 1024),)](source, squared, source.numel(), 1024)
+        rstd = torch.rsqrt(squared.mean(-1, keepdim=True) + eps)
+        output = torch.empty_like(source)
+        _apply[(triton.cdiv(source.numel(), 1024),)](
+            source, weight, rstd, output, source.numel(), source.shape[-1], 1024
+        )
+        ctx.save_for_backward(source, weight, rstd.reshape(-1))
+        return output
+
+    @staticmethod
+    @once_differentiable
+    def backward(ctx, grad_output):
+        source, weight, rstd = ctx.saved_tensors
+        block, warps = calculate_settings(source.shape[-1])
+        width = source.shape[-1]
+        dx, dw = rms_norm_backward(
+            grad_output.contiguous().reshape(-1, width),
+            source.reshape(-1, width),
+            weight,
+            rstd,
+            0.0,
+            0,
+            block,
+            warps,
+            False,
+            None,
+        )
+        return dx.reshape_as(source), dw, None
+
+
+def lfm3_rms_norm(x, weight, eps):
+    return _LFM3RMSNorm.apply(x, weight, eps)
+
+
+@triton.jit
+def _restore(Q, R, X, N, H: tl.constexpr, B: tl.constexpr):
+    i = tl.program_id(0) * B + tl.arange(0, B)
+    y = tl.load(Q + i, i < N, other=0.0).to(tl.float32) * 0.125
+    rs = tl.load(R + i // H, i < N, other=1.0)
+    tl.store(X + i, y / rs, i < N)
+
+
+class SavedNorm(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, w, eps):
+        src = x.contiguous()
+        h = src.size(-1)
+        rows = src.numel() // h
+        assert h in (128, 2048) and src.dtype == torch.bfloat16
+        out = torch.empty_like(src)
+        q = src.new_empty(src.shape, dtype=torch.float8_e4m3fn)
+        inv = src.new_empty(rows, dtype=torch.float32)
+        _forward[(rows,)](src, w, out, inv, h, eps, q, num_warps=4, enable_fp_fusion=False)
+        ctx.save_for_backward(q, w, inv)
+        return out
+
+    @staticmethod
+    def backward(ctx, grad):
+        q, w, inv = ctx.saved_tensors
+        h = q.size(-1)
+        x = q.new_empty(q.shape, dtype=torch.bfloat16)
+        _restore[(triton.cdiv(q.numel(), 1024),)](q, inv, x, q.numel(), h, 1024)
+        block, warps = calculate_settings(h)
+        dx, dw = rms_norm_backward(
+            grad.contiguous().reshape(-1, h), x.reshape(-1, h), w, inv, 0.0, 0, block, warps, False, None
+        )
+        return dx.reshape_as(x), dw, None

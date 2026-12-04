@@ -9,6 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from halo.kernels.lfm3 import compact_mlp
+from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
 from tests.common.harness import gpu_test_main
@@ -151,6 +152,27 @@ def check_fused_gate_up():
             assert (candidate.float() - ref.float()).norm() < 0.04 * ref.float().norm()
 
 
+def check_ada_vocabulary():
+    # More than one vocabulary tile, a masked target, and a non-unit upstream loss gradient.
+    x = torch.randn(256, 256, device="cuda", dtype=torch.bfloat16)
+    w = torch.randn(2048, 256, device="cuda", dtype=x.dtype) * 0.03
+    x.requires_grad_()
+    w.requires_grad_()
+    labels = torch.randint(w.size(0), (x.size(0),), device=x.device)
+    labels[::11] = -100
+    baseline = F.cross_entropy(x.float() @ w.float().T, labels)
+    expected = torch.autograd.grad(0.375 * baseline, (x, w))
+    for block_scaling in (False, True):
+        loss, _ = VocabularyLoss.apply(x, w, labels, block_scaling, None)
+        torch.testing.assert_close(loss, baseline, atol=0.02, rtol=0)
+        for actual, ref in zip(torch.autograd.grad(0.375 * loss, (x, w)), expected, strict=True):
+            assert (actual.float() - ref.float()).norm() < 0.08 * ref.float().norm()
+    labels[1::7] = 0
+    loss, accuracy = VocabularyLoss.apply(x, torch.zeros_like(w), labels, True, None)
+    torch.testing.assert_close(accuracy, (labels == 0).sum() / (labels != -100).sum())
+    torch.testing.assert_close(loss, loss.new_tensor(w.size(0)).log())
+
+
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
     for mode in MODES:
@@ -158,9 +180,14 @@ def run(ctx):
     check_recomputed_gates()
     check_direct_weight_pack()
     check_fused_gate_up()
+    ada_checks = {}
+    if torch.cuda.get_device_capability() == (8, 9):
+        check_ada_vocabulary()
+        ada_checks["ada_vocabulary"] = True
     return {
         "checks": {
             **dict.fromkeys(MODES, True),
+            **ada_checks,
             "recomputed_gates": True,
             "direct_weight_pack": True,
             "fused_gate_up": True,

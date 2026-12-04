@@ -1,0 +1,272 @@
+{
+  "model": "LiquidAI/LFM3-1.7B",
+  "commit": "b98575dce8cfde71c86f2a59be224ddb0f0cc6ce",
+  "model_revision": "1da06bec6a819da10b54c67e5c90972b46d81871",
+  "data": "HuggingFaceFW/fineweb-edu/sample/10BT/000_00000.parquet",
+  "data_revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
+  "main_packing_seed": 42,
+  "timing": "10 full training updates, synchronized wall-time mean for steps 6\u201310 per launch, median across three fresh processes. Original packed tokens only, one optimizer update per original row.",
+  "lengths": {
+    "8192": {
+      "preset": "qreuse-mom-deriv-hybrid-narrow-keepprd-tuned-lighthead",
+      "previous": {
+        "runs_tokens_s": [
+          18405.173855417113,
+          18332.731382441514,
+          18310.192143431374
+        ],
+        "median_tokens_s": 18332.731382441514,
+        "median_step_ms": 446.85103540250566,
+        "peak_allocated_GiB": 18.278425216674805,
+        "peak_reserved_GiB": 18.509765625
+      },
+      "bf16": {
+        "runs_tokens_s": [
+          6421.94152249,
+          6410.319720307658,
+          6408.953054060066
+        ],
+        "median_tokens_s": 6410.319720307658,
+        "median_step_ms": 1277.939378600422,
+        "peak_allocated_GiB": 14.449496269226074,
+        "peak_reserved_GiB": 14.619140625
+      },
+      "candidate": {
+        "runs_tokens_s": [
+          21785.665069123257,
+          21744.920693807668,
+          21771.692458887657
+        ],
+        "median_tokens_s": 21771.692458887657,
+        "median_step_ms": 376.26840519951656,
+        "peak_allocated_GiB": 17.87361478805542,
+        "peak_reserved_GiB": 18.04296875
+      },
+      "loss_judge": {
+        "passed": true,
+        "mean_delta_pct": 0.40529429086095803,
+        "step1": {
+          "head": [
+            2.919159173965454,
+            2.919159173965454,
+            2.919159173965454
+          ],
+          "band": [
+            2.8785354924201965,
+            2.9366877245903016
+          ],
+          "outside": [],
+          "pass": true
+        },
+        "step_bands": [
+          {
+            "pass": true,
+            "outside": []
+          },
+          {
+            "pass": true,
+            "outside": []
+          },
+          {
+            "pass": true,
+            "outside": []
+          }
+        ],
+        "mean_loss": {
+          "pass": true,
+          "base_mean": 2.660218079884847,
+          "head_mean": 2.6709997918870716,
+          "allowed": 0.013301090399424237,
+          "outside": []
+        }
+      },
+      "gain_percent": 18.758585421372985,
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "cap_bytes": 23823646720,
+      "batch": 1,
+      "params": 1728801536,
+      "pytorch": "2.10.0+cu128",
+      "transformers": "5.24.1",
+      "cuda": "12.8",
+      "batch_sha256": "14a9d8ebd61a680678a08e25ddd87970d6b059da1b0d65fae30081679af35ffe",
+      "extra_packings": {
+        "123": {
+          "mean_delta_pct": 0.47519066950374445,
+          "step1": {
+            "head": [
+              2.9723026752471924
+            ],
+            "band": [
+              2.9389888572692873,
+              2.9983623695373534
+            ],
+            "outside": [],
+            "pass": true
+          },
+          "bands": {
+            "pass": true,
+            "outside": []
+          },
+          "within_single_run_checks": true,
+          "tokens_s": 21744.320180794453,
+          "batch_sha256": "37ecac6749b2a0f5c54cc2a7cd2a94224cfe49a3950db6502a9e8c011ab0bfb2",
+          "peak_allocated_GiB": 17.87398099899292
+        },
+        "73": {
+          "mean_delta_pct": 0.29576027207611766,
+          "step1": {
+            "head": [
+              3.3149523735046387
+            ],
+            "band": [
+              3.281301040649414,
+              3.3475899505615234
+            ],
+            "outside": [],
+            "pass": true
+          },
+          "bands": {
+            "pass": true,
+            "outside": []
+          },
+          "within_single_run_checks": true,
+          "tokens_s": 20660.466634728775,
+          "batch_sha256": "b1fce085da5ac707c286b059e72ce16b5448bf9fdce5f43a9e8a30640f475051",
+          "peak_allocated_GiB": 17.87361478805542
+        }
+      },
+      "achieved": true
+    },
+    "16384": {
+      "preset": "head-mom-deriv-halfproj-split-partial-align-narrow-keepprd-tuned-lighthead-headdw-headcache-longnorm-lean",
+      "previous": {
+        "runs_tokens_s": [
+          15737.77873522688,
+          15666.178433261473,
+          15656.718484335737
+        ],
+        "median_tokens_s": 15666.178433261473,
+        "median_step_ms": 1045.8198257983895,
+        "peak_allocated_GiB": 20.909520626068115,
+        "peak_reserved_GiB": 22.015625
+      },
+      "bf16": {
+        "runs_tokens_s": [
+          6253.74036434357,
+          6246.32513335783,
+          6243.875287209962
+        ],
+        "median_tokens_s": 6246.32513335783,
+        "median_step_ms": 2622.9822576002334,
+        "peak_allocated_GiB": 16.07490825653076,
+        "peak_reserved_GiB": 16.322265625
+      },
+      "candidate": {
+        "runs_tokens_s": [
+          20603.731164379435,
+          20577.376208245805,
+          20579.88454681167
+        ],
+        "median_tokens_s": 20579.88454681167,
+        "median_step_ms": 796.1171970004216,
+        "peak_allocated_GiB": 20.920127391815186,
+        "peak_reserved_GiB": 21.28515625
+      },
+      "loss_judge": {
+        "passed": true,
+        "mean_delta_pct": 0.3116999520687447,
+        "step1": {
+          "head": [
+            2.973464012145996,
+            2.973464012145996,
+            2.973464012145996
+          ],
+          "band": [
+            2.9378969621658326,
+            2.9972484159469603
+          ],
+          "outside": [],
+          "pass": true
+        },
+        "step_bands": [
+          {
+            "pass": true,
+            "outside": []
+          },
+          {
+            "pass": true,
+            "outside": []
+          },
+          {
+            "pass": true,
+            "outside": []
+          }
+        ],
+        "mean_loss": {
+          "pass": true,
+          "base_mean": 2.6790372265709776,
+          "head_mean": 2.687387784322103,
+          "allowed": 0.013395186132854888,
+          "outside": []
+        }
+      },
+      "gain_percent": 31.365059031357113,
+      "gpu": "NVIDIA GeForce RTX 4090",
+      "cap_bytes": 23823646720,
+      "batch": 1,
+      "params": 1728801536,
+      "pytorch": "2.10.0+cu128",
+      "transformers": "5.24.1",
+      "cuda": "12.8",
+      "batch_sha256": "f85041aaec88e8ae27f4126b2f5653828e99817c6b595da7638cf6b9b421795f",
+      "extra_packings": {
+        "123": {
+          "mean_delta_pct": 0.4281764654565645,
+          "step1": {
+            "head": [
+              2.892641067504883
+            ],
+            "band": [
+              2.8412278962135313,
+              2.8986264395713808
+            ],
+            "outside": [],
+            "pass": true
+          },
+          "bands": {
+            "pass": true,
+            "outside": []
+          },
+          "within_single_run_checks": true,
+          "tokens_s": 21172.044674978297,
+          "batch_sha256": "802d030dcb22c8d92f924a4560e1707b3e92371ce49c4b0bdc7b15ed54bcc78a",
+          "peak_allocated_GiB": 20.608458995819092
+        },
+        "73": {
+          "mean_delta_pct": 0.3216553111484277,
+          "step1": {
+            "head": [
+              3.089360237121582
+            ],
+            "band": [
+              3.0516955161094668,
+              3.1133459305763242
+            ],
+            "outside": [],
+            "pass": true
+          },
+          "bands": {
+            "pass": true,
+            "outside": []
+          },
+          "within_single_run_checks": true,
+          "tokens_s": 19326.951712631067,
+          "batch_sha256": "432dd6d6e569d22045439d451d9976235cce4cf85cb7704b125f46253a2b677a",
+          "peak_allocated_GiB": 20.81294012069702
+        }
+      },
+      "achieved": true
+    }
+  },
+  "scope": "Local RTX 4090 development port. Timings below precede the checkout replay. These are not competition hardware results."
+}

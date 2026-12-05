@@ -50,3 +50,5 @@ In the packed 32K trainer, the joined projections reached 44,579 tokens/s betwee
 An 8K comparison using identical projection source in both arms gave a 0.12% difference in full-step time. Both sources had the same SHA-256 digest. This is one observation of timing variation. The 32K calibration above used a real change to the reduction tile.
 
 Ruff, all 37 focused CPU tests and the test-file conventions passed in the public Halo image. The full convention run reproduced the GPT-OSS routing failure on the competition base. It also caught a misplaced test entry point, which was corrected and rechecked. This round used 18 GPU minutes and 10 CPU minutes for $1.14, including the failed patch launch. [Validation logs, source snapshots and billing](validation-jobs.tar.gz)
+
+The [attention layout and residual-gradient experiments](attention-layout/) measure the projection together with query/key normalization and compare the two changes in the trainer.

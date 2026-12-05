@@ -1,0 +1,2 @@
+seq,batch,stock_tokens_s,previous_tokens_s,new_tokens_s,raw_gain_pct,within_noise,stock_score,stock_with_workspace_s,workspace_stock_score,peak_gib,loss_vs_previous_pct,loss_vs_stock_pct,elapsed_s,job
+8192,1,9688.871222665706,37034.90055724589,38389.372618999194,3.657285537083199,False,3.9622131140718264,9646.67362159694,3.9795450872364126,22.346147537231445,0.017261110298583127,0.3307083412410705,550.2644570439588,6b1366a0dccc34da94504709

@@ -64,7 +64,7 @@ from halo.entrypoints.script import (
 )
 from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
 from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
-from halo.kernels.lfm3.mlp_precision import install_mlp_precision
+from halo.kernels.lfm3.mlp_precision import configure_lfm3_matmul_workspace, install_mlp_precision
 from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
 from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks, warm_packed_vocabulary
@@ -301,6 +301,8 @@ def main():
         SFTScriptArguments, SFTConfig, ModelArguments, ParallelismArguments
     )
 
+    if args.lfm3_precision == "nvfp4-backward" and not sft_config.full_determinism:
+        configure_lfm3_matmul_workspace()
     reject_unsupported_sft_data_options(sft_config, dist_args)
     token_run = args.token_sources is not None
     if token_run:

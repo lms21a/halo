@@ -1,5 +1,7 @@
 """Opt-in SimplePT MLP precision modes for full-parameter, single-GPU LFM3 SFT."""
 
+import logging
+import os
 from functools import partial
 
 import torch
@@ -16,6 +18,18 @@ from halo.kernels.lfm3.tensor_fp8 import backward_weight, compress_bf16, expand_
 _NVFP4_MODES = ("nvfp4-backward", "nvfp4-mlp")
 _PACKED_MODES = ("packed-int4", *_NVFP4_MODES)
 MODES = ("fp8-forward", "fp8-backward", "int8-gates", "compact-fp8", "compact-block", *_PACKED_MODES)
+
+
+def configure_lfm3_matmul_workspace() -> None:
+    """Give cuBLASLt 128 MiB per stream before the NVFP4 learner creates its first handle."""
+    if any(
+        key in os.environ
+        for key in ("CUBLAS_WORKSPACE_CONFIG", "CUBLASLT_WORKSPACE_SIZE", "TORCH_CUBLASLT_UNIFIED_WORKSPACE")
+    ):
+        return
+    os.environ["CUBLASLT_WORKSPACE_SIZE"] = "131072"  # PyTorch reads KiB.
+    os.environ["TORCH_CUBLASLT_UNIFIED_WORKSPACE"] = "0"
+    logging.getLogger(__name__).info("Configured a 128 MiB cuBLASLt workspace for LFM3 NVFP4 SFT")
 
 
 class _RowFP8Linear(torch.autograd.Function):

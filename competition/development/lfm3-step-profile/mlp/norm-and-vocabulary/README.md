@@ -18,3 +18,5 @@ In separate 32K trainer launches, 1,024-token controls reached 43,166 and 43,198
 
 
 With the RMSNorm and vocabulary changes together at 16K, three rotated launches per variant gave 41,825 tokens/s for the two changes alone, 42,112 with PyTorch applying the MLP scales in the matrix epilogue, and 42,266 with explicit cuBLASLt algorithms. The explicit choice gained 1.05% against the first variant and 0.36% against the PyTorch variant. The PyTorch variant gained 0.69% against the first variant, within the noise band. All ten losses matched across the three variants. The preset uses the PyTorch operation, which avoids three output rescaling passes and leaves kernel selection to the installed CUDA library. [Rotated trainer launches and source](16k-combined-trials.tar.gz)
+
+At 32K, the profiled optimizer step dropped from 751.89 to 736.55 ms. All 119 RMSNorm input-gradient clears disappeared. Normalization dropped from 73.05 to 63.12 ms, vocabulary projection and loss from 75.03 to 71.34 ms, and the MLP from 255.47 to 251.13 ms. All 48 residual gradient accumulations remained. [Paired full-step profiles](profiles.csv)

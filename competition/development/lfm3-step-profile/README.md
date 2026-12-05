@@ -1,5 +1,7 @@
 # Profiling packed LFM3 SFT on a single RTX PRO 6000
 
+The [MLP follow-up](mlp/) compares the next gate projection and gradient-packing kernels with the recipe below, including multi-row training.
+
 ## Corrected training results
 
 These medians cover three ten-update Halo launches per configuration on one Hugging Face RTX PRO 6000 Blackwell Server Edition. The job image was `public.ecr.aws/whitecircle/halo:blackwell-1.3.0`. Steps six through ten supply the steady-state rate. At each target length the job discarded a warmup on every side and rotated the order of stock Halo, the previous NVFP4 recipe and the corrected recipe across repeats. Every fitting pair passed the reference loss and input checks and matched the packed layouts and optimizer updates. At 16K and 32K stock exhausted memory, so the numerical control at those lengths is the previous NVFP4 recipe.

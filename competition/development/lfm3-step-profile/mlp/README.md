@@ -1,8 +1,33 @@
 # LFM3 MLP on RTX PRO 6000 Blackwell
 
-In the three-repeat 8K comparison, the new preset reached 37,102 tokens/s against 35,850 for the previous preset and 9,752 for stock Halo. The MLP fell from 85.7 to 77.3 ms and the whole profiled step from 229.3 to 221.2 ms. Both GPU suites passed on the measured source. [8K records and traces](target8-records.tar.gz) · [32K and multi-row screens](additional-screens.csv) · [Short trainer logs](additional-screens.tar.gz)
+## Full training results
 
-The three-repeat 16K and 32K comparisons reached 39,666 and 41,157 tokens/s. The previous preset reached 38,190 and 39,692 on the same cards. At 32K the MLP fell from 308.3 to 277.3 ms and the complete step from 819.4 to 788.2 ms. [Training results](benchmark.csv) · [Profile breakdown](step-profiles.csv) · [16K and 32K traces](targets-long-records.tar.gz)
+The new MLP ran against commit `1a07bc43` and stock Halo on the same GPU. Each arm started from the pinned LFM3-1.7B checkpoint. The comparison discarded one warmup and rotated the order of three ten-update launches. Steps six through ten supplied the steady-state rate. Every fitting pair passed the reference loss checks and used the same token IDs, document layouts and optimizer updates.
+
+| Context × batch | Previous tokens/s | New tokens/s | Raw gain | Reference timing verdict | Peak GiB |
+|---|---:|---:|---:|---|---:|
+| 1,024 × 14 | 20,849 | 23,480 | +12.62% | outside noise | 41.73 |
+| 2,048 × 7 | 20,671 | 23,233 | +12.39% | outside noise | 41.73 |
+| 4,096 × 3 | 20,949 | 23,252 | +11.00% | outside noise | 37.36 |
+| 8,192 × 1 | 35,850 | 37,102 | +3.49% | outside noise | 22.10 |
+| 16,384 × 1 | 38,190 | 39,666 | +3.86% | outside noise | 32.81 |
+| 32,768 × 1 | 39,692 | 41,157 | +3.69% | outside noise | 54.23 |
+
+At 32K the MLP fell from 308.3 to 277.3 ms and the full step from 819.4 to 788.2 ms. At 2K × 7 the MLP took 205.1 ms with the previous preset and 126.8 ms with the MLP-only NVFP4 mode. The traces came from separate launches of both arms on the same card. [Full-step timings](step-profiles.csv) · [8K records](target8-records.tar.gz) · [16K and 32K records](targets-long-records.tar.gz)
+
+Across eleven distinct shapes, the geometric mean of the reference-scored speedups was 2.092× over the 7 shapes where stock and the preset both fit. At 64K the checkpointed recipe reached 31,162 tokens/s. Neither arm fit at 128K. The 16K and 32K speed comparisons use the previous working preset because stock exhausted memory. [All measurements](benchmark.csv) · [Short contexts](short-records.tar.gz) · [4K and 2K maximum batches](batch-a-records.tar.gz) · [1K maximum batch and 64K](batch-b-records.tar.gz) · [128K capacity](capacity-records.tar.gz)
+
+Hugging Face billed 120 GPU minutes and 5 CPU minutes, USD 5.66. Both GPU suites and all 32 focused CPU tests passed. The GPT-OSS routing convention test failed again on the same CPU flavor that reproduced it on the previous checkout. [Earlier CPU control](../verification.tar.gz) · [Verification records and billing](verification.tar.gz)
+
+## Reproduction
+
+From the checkout in the public Blackwell 1.3.0 Halo image, run the command below on one RTX PRO 6000. It compares the current preset against stock at the requested point. Use `--seq 2048 --batch 7` for the MLP-only multi-row preset. The job archives also include the three-arm driver, its exact source patches and each launch record.
+
+```bash
+python -m scripts.benchmarks.lfm3.rtx_pro_6000 --seq 8192 --batch 1 --out /scratch/lfm3-mlp-8k
+```
+
+## Short experiments
 
 The comparison starts at private commit `1a07bc43`, where the 32K packed training step spent 307.7 ms in the MLP. The jobs used one RTX PRO 6000 and the public Blackwell 1.3.0 Halo image. The MLP forward reads both gate weights, multiplies by the same quantized input and saves the resulting gate activations. Its backward produces the row-major input gradient and two transposed weight-gradient operands. [Previous full-step profiles](../profile-comparison.csv)
 
@@ -11,3 +36,5 @@ At 32K, accumulating gate and up directly in FP32 with 128 tokens and 64 output 
 Fusing the FP8 backward matrix product into the derivative pack ran slower than launching them separately at both lengths. Reversing the NVFP4 matrix operands and restoring the output layout also ran slower. Moving the global scale into the NVFP4 matrix product produced the same BF16 result for the three backward shapes at both lengths. [All kernel timings](kernel-trials.csv) · [GPU job inputs and outputs](kernel-records.tar.gz)
 
 At 8K, the MLP with a shared activation read for FP8 and transposed NVFP4 packing reached 36,792 tokens/s in one ten-update run. The preceding and following controls reached 35,583 and 35,789. An NVFP4 down projection reached 37,015 but its mean loss from step two was 1.03% above stock. An NVFP4 gate/up forward failed the 16% peak-error bound and an NVFP4 gradient into the SwiGLU activation failed the 18% gradient bound. Both stopped before the training screen. [All full-step screens and controls](8k-screens.csv) · [Trainer and precision-test records](8k-screens.tar.gz)
+
+The 32K screen also compared the fused global NVFP4 scale with the simpler mixed pack. The difference between those candidates was below one percent, so the full sweep used the simpler pack. [32K and multi-row screens](additional-screens.csv) · [Short trainer logs](additional-screens.tar.gz)

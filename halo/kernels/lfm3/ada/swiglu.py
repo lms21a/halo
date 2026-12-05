@@ -165,9 +165,10 @@ def _derivatives(
         tl.store(P_T + transposed, tl.trans(qp), t[None, :] < PADDED_T)
 
 
-def packed_swiglu_scales(weight):
-    """Fixed E4M3 scales for the gated activation and its reconstruction during backward."""
-    return weight.new_tensor([0.25], dtype=torch.float32), weight.new_tensor([8.0], dtype=torch.float32)
+def packed_swiglu_scales(weight, *, use_nvfp4=False):
+    """Allocate the activation scale and the backward multipliers once on the weight device."""
+    backward = [8.0, 1.0, 1.0 / 65536.0, 1.0 / 64.0] if use_nvfp4 else [8.0]
+    return weight.new_tensor([0.25], dtype=torch.float32), weight.new_tensor(backward, dtype=torch.float32)
 
 
 class PackedSwiGLU(torch.autograd.Function):
@@ -239,11 +240,13 @@ class PackedSwiGLU(torch.autograd.Function):
                 num_warps=4,
             )
             del dp
-            dw_down = nvfp4.matmul(dyt, down_columns).mul_(1.0 / 65536.0)
+            # Undo the gradient and gate packing multipliers inside the matrix multiply.
+            one, grad_scale, gate_scale = ps[1:2], ps[2:3], ps[3:4]
+            dw_down = nvfp4.scaled_product(dyt, down_columns, grad_scale, one)
             del dyt, down_columns
-            dx = nvfp4.matmul(grad, nvfp4.pack_gate_up(gate, up)).mul_(1.0 / (64.0 * 65536.0))
+            dx = nvfp4.scaled_product(grad, nvfp4.pack_gate_up(gate, up), grad_scale, gate_scale)
             del grad
-            dw_gate, dw_up = (nvfp4.matmul(gate_columns, (xt, xscale)) / 65536.0).chunk(2)
+            dw_gate, dw_up = nvfp4.scaled_product(gate_columns, (xt, xscale), grad_scale, one).chunk(2)
         else:
             gs = fp.tensor_scale(dp) * 128.0
             grad = dp.new_empty((t, 2 * n), dtype=torch.float8_e4m3fn)

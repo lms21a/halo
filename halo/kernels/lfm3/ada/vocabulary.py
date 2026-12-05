@@ -192,7 +192,9 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *,
 class VocabularyLoss(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x, w, labels, block_dw, cached_weight, use_nvfp4=False):
-        loss, accuracy, dx, dw = head_loss(x, w, labels, block_dw, cached_weight, use_nvfp4=use_nvfp4)
+        loss, accuracy, dx, dw = head_loss(
+            x, w, labels, block_dw, cached_weight, chunk=4096 if use_nvfp4 else 1024, use_nvfp4=use_nvfp4
+        )
         ctx.save_for_backward(dx, dw)
         ctx.mark_non_differentiable(accuracy)
         return loss, accuracy

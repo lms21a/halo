@@ -5,11 +5,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
+from liger_kernel.ops.rms_norm import rms_norm_backward
+from liger_kernel.ops.utils import calculate_settings
 from torch import nn
 from torch.nn import functional as F
 
 from halo.kernels.lfm3 import compact_mlp, nvfp4, tensor_fp8
-from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
+from halo.kernels.lfm3.ada.rms_norm import _packed_norm_grad, install_packed_rms_norm
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
@@ -212,6 +214,14 @@ def check_nvfp4_pack():
     code |= torch.signbit(blocks).to(torch.uint8) << 3
     flat = code.reshape(256, 256)
     assert torch.equal(raw, flat[:, ::2] | (flat[:, 1::2] << 4))
+    packed = (raw, scales)
+    identity = nvfp4.pack_transposed(torch.eye(256, device=x.device, dtype=x.dtype))
+    base = nvfp4.matmul(packed, identity)
+    gradient_scale = x.new_tensor([1.0 / 65536.0], dtype=torch.float32)
+    for multiplier in (1.0, 1.0 / 64.0):
+        gate_scale = x.new_tensor([multiplier], dtype=torch.float32)
+        actual = nvfp4.scaled_product(packed, identity, gradient_scale, gate_scale)
+        assert torch.equal(actual, base * (multiplier / 65536.0))
 
 
 def check_mlp_gradient_packing():
@@ -234,6 +244,52 @@ def check_mlp_gradient_packing():
         assert torch.equal(row.view(torch.uint8), expected_row.view(torch.uint8))
         assert torch.equal(cols, expected_cols)
         assert torch.equal(block_scales.view(torch.uint8), expected_scales.view(torch.uint8))
+
+
+def check_rms_norm_output_writes():
+    # The last row is partial in the blocked launch. A NaN sentry exposes any unwritten dX element.
+    for rows, width in ((129, 2048), (32769, 128)):
+        x = torch.randn(rows, width, dtype=torch.bfloat16, device="cuda")
+        weight = torch.randn_like(x[0])
+        upstream = torch.randn_like(x)
+        saved = upstream.clone()
+        rstd = torch.rsqrt(x.float().square().mean(-1) + 1e-6)
+        block, warps = calculate_settings(width)
+        expected = rms_norm_backward(upstream, x, weight, rstd, 0.0, 0, block, warps, False, None)
+        _packed_norm_grad(upstream, x, weight, rstd)
+        empty_like = torch.empty_like
+        with (
+            patch.object(torch, "zeros_like", side_effect=AssertionError("dX was cleared")),
+            patch.object(torch, "empty_like", side_effect=lambda t: empty_like(t).fill_(float("nan"))),
+        ):
+            dx, dw = _packed_norm_grad(upstream, x, weight, rstd)
+        assert torch.equal(upstream, saved) and dx.data_ptr() != upstream.data_ptr()
+        torch.testing.assert_close(dx, expected[0], atol=0, rtol=0.008)
+        assert (dw.float() - expected[1].float()).norm() <= 0.004 * expected[1].float().norm()
+
+
+def check_vocabulary_chunk_boundaries():
+    # Unequal activation ranges expose per-chunk FP8 scales; 4,608 tokens also exercise a partial last chunk.
+    x = torch.randn(4608, 256, device="cuda", dtype=torch.bfloat16)
+    x[1024:2048] *= 0.25
+    x[2048:3072] *= 1.75
+    w = torch.randn(2304, 256, device=x.device, dtype=x.dtype) * 0.027
+    labels = torch.randint(w.size(0), (x.size(0),), device=x.device)
+    labels[::7] = -100
+    labels[1023:1026] = -100
+    labels[4095:4099] = -100
+    xf, wf = x.float().requires_grad_(), w.float().requires_grad_()
+    logits = xf @ wf.T
+    expected = F.cross_entropy(logits, labels)
+    expected_dx, expected_dw = torch.autograd.grad(expected, (xf, wf))
+    x.requires_grad_()
+    w.requires_grad_()
+    loss, _ = VocabularyLoss.apply(x, w, labels, False, None, True)
+    dx, dw = torch.autograd.grad(loss, (x, w))
+    torch.testing.assert_close(loss, expected, atol=0.02, rtol=0)
+    assert dx[labels == -100].count_nonzero() == 0
+    assert (dx.float() - expected_dx).norm() < 0.08 * expected_dx.norm()
+    assert (dw.float() - expected_dw).norm() < 0.16 * expected_dw.norm()
 
 
 def check_ada_vocabulary():
@@ -283,6 +339,8 @@ def run(ctx):
         check_packed_norm(fused_rows=True)
         check_nvfp4_pack()
         check_mlp_gradient_packing()
+        check_rms_norm_output_writes()
+        check_vocabulary_chunk_boundaries()
         ada_checks["nvfp4_packing"] = True
         ada_checks["packed_rms_norm"] = True
     if torch.cuda.get_device_capability() in {(8, 9), (12, 0)}:

@@ -3,6 +3,7 @@
 import torch
 import triton
 import triton.language as tl
+from torch.nn import functional as F
 
 
 @triton.jit
@@ -118,4 +119,23 @@ def matmul(a, b):
     w, sw = b
     return torch._scaled_mm(
         x.view(torch.float4_e2m1fn_x2), w.view(torch.float4_e2m1fn_x2).T, sx, sw, out_dtype=torch.bfloat16
+    )
+
+
+def scaled_product(a, b, global_a, global_b):
+    """Apply the tensor-wide backward scales alongside the existing per-block NVFP4 scales."""
+    x, sx = a
+    w, sw = b
+    recipe = [F.ScalingType.BlockWise1x16, F.ScalingType.TensorWise]
+    swizzle = [F.SwizzleType.SWIZZLE_32_4_4, F.SwizzleType.NO_SWIZZLE]
+    return F.scaled_mm(
+        x.view(torch.float4_e2m1fn_x2),
+        w.view(torch.float4_e2m1fn_x2).T,
+        [sx, global_a],
+        recipe,
+        [sw, global_b],
+        recipe,
+        swizzle,
+        swizzle,
+        output_dtype=torch.bfloat16,
     )

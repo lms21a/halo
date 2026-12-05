@@ -5,7 +5,7 @@ from functools import partial
 import torch
 import triton
 import triton.language as tl
-from liger_kernel.ops.rms_norm import rms_norm_backward
+from liger_kernel.ops.rms_norm import _block_rms_norm_backward_kernel, rms_norm_backward
 from liger_kernel.ops.utils import calculate_settings
 from torch.autograd.function import once_differentiable
 from triton.language.extra.cuda.libdevice import rsqrt
@@ -89,9 +89,43 @@ def _apply(X, W, RSTD, Y, N: tl.constexpr, H: tl.constexpr, BLOCK: tl.constexpr)
     tl.store(Y + index, normalized * weight, index < N)
 
 
+def _packed_norm_grad(grad, source, weight, rstd):
+    """Liger writes every dX element once. Keep dX separate because residuals can share the incoming gradient."""
+    rows, width = source.shape
+    block, warps = calculate_settings(width)
+    programs = torch.cuda.get_device_properties(source.device).multi_processor_count
+    dx = torch.empty_like(grad)
+    dw = weight.new_empty((programs, width), dtype=torch.float32)
+    _block_rms_norm_backward_kernel[(programs,)](
+        grad,
+        grad.stride(0),
+        dx,
+        dx.stride(0),
+        source,
+        source.stride(0),
+        tl.bfloat16,
+        weight,
+        weight.stride(0),
+        rstd,
+        rstd.stride(0),
+        dw,
+        dw.stride(0),
+        rows,
+        width,
+        0.0,
+        0,
+        elementwise_affine=True,
+        BLOCK_SIZE=block,
+        BLOCK_ROW=4 if width == 2048 else 16,
+        num_warps=warps,
+    )
+    return dx, dw.sum(dim=0).to(weight.dtype)
+
+
 class _LFM3RMSNorm(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x, weight, eps, fused_rows):
+        ctx.packed_backward = False
         source = x.contiguous()
         rows = source.numel() // source.shape[-1]
         if (
@@ -101,6 +135,7 @@ class _LFM3RMSNorm(torch.autograd.Function):
             and rows % 8 == 0
             and torch.__version__.startswith("2.11.")
         ):
+            ctx.packed_backward = True
             output = torch.empty_like(source)
             rstd = torch.empty(rows, device=source.device, dtype=torch.float32)
             _rows[(rows // 8,)](
@@ -136,20 +171,14 @@ class _LFM3RMSNorm(torch.autograd.Function):
     @once_differentiable
     def backward(ctx, grad_output):
         source, weight, rstd = ctx.saved_tensors
-        block, warps = calculate_settings(source.shape[-1])
         width = source.shape[-1]
-        dx, dw = rms_norm_backward(
-            grad_output.contiguous().reshape(-1, width),
-            source.reshape(-1, width),
-            weight,
-            rstd,
-            0.0,
-            0,
-            block,
-            warps,
-            False,
-            None,
-        )
+        grad = grad_output.contiguous().reshape(-1, width)
+        flat = source.reshape(-1, width)
+        if ctx.packed_backward:
+            dx, dw = _packed_norm_grad(grad, flat, weight, rstd)
+        else:
+            block, warps = calculate_settings(width)
+            dx, dw = rms_norm_backward(grad, flat, weight, rstd, 0.0, 0, block, warps, False, None)
         return dx.reshape_as(source), dw, None, None
 
 

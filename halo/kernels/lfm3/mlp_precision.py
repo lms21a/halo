@@ -152,7 +152,7 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
         if mode in _PACKED_MODES:
             if torch.cuda.get_device_capability(weight.device) != (12, 0) or tokens % 128 or hidden % 128:
                 raise ValueError(f"{mode} requires SM120 and token and projection dimensions divisible by 128")
-            scales = packed_swiglu_scales(weight)
+            scales = packed_swiglu_scales(weight, use_nvfp4=mode in _NVFP4_MODES)
         forward = partial(_forward, mlp, mode, tokens, retain, fused_gate_up, scales)
         _warm_and_bind(mlp, forward, weight, projections, tokens, warmed, retain=retain)
         quantized_conv = mode == "nvfp4-backward" and not hasattr(layer, "self_attn")

@@ -59,3 +59,5 @@ python competition/development/lfm3-step-profile/replay.py --seq 8192 --out /scr
 ```
 
 The clean 8K replay reached 35,780 tokens/s, compared with 32,095 for the previous NVFP4 recipe and 9,726 for stock. All paired checks passed. [Replay source](replay.py) · [Pinned patches and profiling routines](experiment.tar.gz) · [8K trainer logs, checks and trace](qualified8-records.tar.gz)
+
+The next round timed trainer startup, isolated the remaining projection kernels and compared paired updates against separate trainer launches. [Iteration timings and commands](iteration/)

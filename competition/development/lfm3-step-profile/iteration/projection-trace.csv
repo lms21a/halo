@@ -1,0 +1,46 @@
+tokens,operator,shapes,backward,calls,total_ms
+8192,MLP gate/up,,,24,17.122903
+8192,aten::mm,"[[8192, 2048], [2048, 6144]]",,13,7.26013
+8192,aten::mm,"[[8192, 2048], [2048, 2048]]",,35,6.411943
+8192,aten::mm,"[[2048, 8192], [8192, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,4.093647
+8192,aten::mm,"[[8192, 2048], [2048, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,3.96107
+8192,aten::_scaled_mm,"[[6144, 8192], [8192, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,3.5892020000000002
+8192,aten::_scaled_mm,"[[8192, 6144], [6144, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,3.516206
+8192,aten::mm,"[[512, 8192], [8192, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,1.814487
+8192,aten::_scaled_mm,"[[8192, 2048], [2048, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,1.315132
+8192,aten::mm,"[[8192, 512], [512, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,1.280506
+8192,aten::_scaled_mm,"[[2048, 8192], [8192, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,1.239678
+8192,aten::mm,"[[8192, 2048], [2048, 512]]",,22,1.060858
+8192,aten::mm,"[[16, 8192], [8192, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,0.322079
+8192,aten::mm,"[[8192, 2048], [2048, 16]]",,22,0.203904
+8192,aten::mm,"[[8192, 16], [16, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,11,0.195166
+16384,MLP gate/up,,,24,32.727645
+16384,aten::mm,"[[16384, 2048], [2048, 6144]]",,13,13.552457
+16384,aten::mm,"[[16384, 2048], [2048, 2048]]",,35,12.942667
+16384,aten::mm,"[[16384, 2048], [2048, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,7.9085090000000005
+16384,aten::mm,"[[2048, 16384], [16384, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,7.826725
+16384,aten::_scaled_mm,"[[6144, 16384], [16384, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,7.782655
+16384,aten::_scaled_mm,"[[16384, 6144], [6144, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,7.113253
+16384,aten::mm,"[[512, 16384], [16384, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,3.475476
+16384,aten::_scaled_mm,"[[16384, 2048], [2048, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,2.708151
+16384,aten::mm,"[[16384, 512], [512, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,2.444279
+16384,aten::_scaled_mm,"[[2048, 16384], [16384, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,2.409721
+16384,aten::mm,"[[16384, 2048], [2048, 512]]",,22,2.13007
+16384,aten::mm,"[[16384, 2048], [2048, 16]]",,22,0.791805
+16384,aten::mm,"[[16, 16384], [16384, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,0.746622
+16384,aten::mm,"[[16384, 16], [16, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,11,0.323295
+32768,MLP gate/up,,,24,63.844561
+32768,aten::mm,"[[32768, 2048], [2048, 6144]]",,13,25.767889
+32768,aten::mm,"[[32768, 2048], [2048, 2048]]",,35,23.45196
+32768,aten::_scaled_mm,"[[6144, 32768], [32768, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,15.284048
+32768,aten::mm,"[[2048, 32768], [32768, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,15.250381
+32768,aten::mm,"[[32768, 2048], [2048, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,14.50261
+32768,aten::_scaled_mm,"[[32768, 6144], [6144, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,12.946678
+32768,aten::mm,"[[512, 32768], [32768, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,6.330157
+32768,aten::_scaled_mm,"[[32768, 2048], [2048, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,4.968338
+32768,aten::mm,"[[32768, 512], [512, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,4.637425
+32768,aten::_scaled_mm,"[[2048, 32768], [32768, 2048]]",autograd::engine::evaluate_function: _TensorFP8LinearBackward/_TensorFP8LinearBackward,13,4.609874
+32768,aten::mm,"[[32768, 2048], [2048, 512]]",,22,4.127215
+32768,aten::mm,"[[32768, 2048], [2048, 16]]",,11,1.354208
+32768,aten::mm,"[[16, 32768], [32768, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,22,1.082971
+32768,aten::mm,"[[32768, 16], [16, 2048]]",autograd::engine::evaluate_function: MmBackward0/MmBackward0,11,0.639869

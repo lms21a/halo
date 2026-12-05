@@ -10,7 +10,12 @@ from datasets import Dataset, DatasetDict, load_from_disk
 
 from scripts.before_training.prepare_dataset import parse_args
 from scripts.benchmarks.lfm3 import compare
-from scripts.benchmarks.lfm3.workload import check_loss_drift, recording_problems, verify_reference_kit
+from scripts.benchmarks.lfm3.workload import (
+    check_loss_drift,
+    paired_projection_times,
+    recording_problems,
+    verify_reference_kit,
+)
 from scripts.benchmarks.reference.provenance import KIT_PATH, REQUIRED_KIT_FILES
 from scripts.benchmarks.reference.rows import Point
 
@@ -213,3 +218,34 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_projection_preview_matches_the_same_steps_and_rejects_different_work():
+    record = {
+        "world_size": 1,
+        "data_parallel_size": 1,
+        "num_steps": 3,
+        "config_sha256": "same",
+        "tokens_per_step_list": [8] * 3,
+        "parameter_steps": {"0": [1] * 3},
+        "stepped_parameters": {"0": [4] * 3},
+        "batch_digests": {"0": ["a", "b", "c"]},
+        "layout_digests": {"0": ["d", "e", "f"]},
+        "losses": [2.0, 1.5, 1.0],
+        "grad_norms": [1.0] * 3,
+        "gpu_name": "sm120",
+        "versions": {},
+        "measured_from_step": 2,
+        "step_times_s": [20.0, 1.0, 8.0],
+    }
+    other = record | {"step_times_s": [21.0, 2.0, 4.0]}
+    schedules = [
+        {"warm_calls": 1, "steps": [{"candidate": (i + j) % 2 == 1, "calls": 24} for i in range(3)]} for j in range(2)
+    ]
+    result = paired_projection_times((record, other), schedules)
+    assert result["step_seconds"] == {"control": [2.0, 8.0], "candidate": [1.0, 4.0]}
+    assert result["candidate_over_control_time"] == 0.5
+    with pytest.raises(ValueError, match="same workload"):
+        paired_projection_times((record, other), [schedules[0]] * 2)
+    with pytest.raises(ValueError, match="losses"):
+        paired_projection_times((record, other | {"losses": [2.0, 1.5, 1.1]}), schedules)

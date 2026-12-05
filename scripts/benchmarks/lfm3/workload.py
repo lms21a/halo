@@ -63,3 +63,54 @@ def check_loss_drift(base_runs, head_runs, limit_pct):
         "violations": violations,
         "pass": violations == 0,
     }
+
+
+def paired_projection_times(records, assignments):
+    """Collect synchronized same-step timings from two complementary full-training previews."""
+    left, right = records
+    for field in (
+        "config_sha256",
+        "num_steps",
+        "measured_from_step",
+        "gpu_name",
+        "versions",
+        "world_size",
+        "data_parallel_size",
+        "batch_digests",
+        "layout_digests",
+        "tokens_per_step_list",
+        "parameter_steps",
+        "stepped_parameters",
+        "losses",
+        "grad_norms",
+    ):
+        if left[field] != right[field]:
+            raise ValueError(f"The two runs differ on {field}")
+    steps = left["num_steps"]
+    first = left["measured_from_step"]
+    if not 1 <= first <= steps:
+        raise ValueError("The recordings have no steady window")
+    for record, schedule in zip(records, assignments, strict=True):
+        problems = recording_problems(record, steps, left["tokens_per_step_list"][0], left["config_sha256"])
+        if (
+            problems
+            or not schedule["warm_calls"]
+            or len(schedule["steps"]) != steps
+            or len(record["step_times_s"]) != steps
+        ):
+            raise ValueError(f"Incomplete recording or schedule: {problems}")
+    timings = {"control": [], "candidate": []}
+    for i, (a, b) in enumerate(zip(assignments[0]["steps"], assignments[1]["steps"], strict=True)):
+        if a["candidate"] == b["candidate"] or a["calls"] != b["calls"] or a["calls"] < 1:
+            raise ValueError(f"Both kernels must run on the same workload at step {i + 1}")
+        if i + 1 >= first:
+            for record, choice in zip(records, (a, b), strict=True):
+                seconds = record["step_times_s"][i]
+                if not math.isfinite(seconds) or seconds <= 0:
+                    raise ValueError(f"Invalid duration at step {i + 1}")
+                timings["candidate" if choice["candidate"] else "control"].append(seconds)
+    return {
+        "scope": "development preview",
+        "step_seconds": timings,
+        "candidate_over_control_time": sum(timings["candidate"]) / sum(timings["control"]),
+    }

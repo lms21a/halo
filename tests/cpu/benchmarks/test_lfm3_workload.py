@@ -216,10 +216,6 @@ def test_warmup_oom_still_records_capacity_for_both_revisions(monkeypatch, tmp_p
         ]
 
 
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-v"]))
-
-
 def test_projection_preview_matches_the_same_steps_and_rejects_different_work():
     record = {
         "world_size": 1,
@@ -240,12 +236,23 @@ def test_projection_preview_matches_the_same_steps_and_rejects_different_work():
     }
     other = record | {"step_times_s": [21.0, 2.0, 4.0]}
     schedules = [
-        {"warm_calls": 1, "steps": [{"candidate": (i + j) % 2 == 1, "calls": 24} for i in range(3)]} for j in range(2)
+        {
+            "sources": {"control": "cs", "candidate": "ks"},
+            "warm_calls": 1,
+            "steps": [{"candidate": (i + j) % 2 == 1, "calls": 24} for i in range(3)],
+        }
+        for j in range(2)
     ]
     result = paired_projection_times((record, other), schedules)
     assert result["step_seconds"] == {"control": [2.0, 8.0], "candidate": [1.0, 4.0]}
     assert result["candidate_over_control_time"] == 0.5
+    with pytest.raises(ValueError, match="sources"):
+        paired_projection_times((record, other), [schedules[0], schedules[1] | {"sources": {}}])
     with pytest.raises(ValueError, match="same workload"):
         paired_projection_times((record, other), [schedules[0]] * 2)
     with pytest.raises(ValueError, match="losses"):
         paired_projection_times((record, other | {"losses": [2.0, 1.5, 1.1]}), schedules)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))

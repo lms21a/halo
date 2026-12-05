@@ -67,6 +67,9 @@ def check_loss_drift(base_runs, head_runs, limit_pct):
 
 def paired_projection_times(records, assignments):
     """Collect synchronized same-step timings from two complementary full-training previews."""
+    sources = assignments[0].get("sources", {})
+    if set(sources) != {"control", "candidate"} or sources != assignments[1].get("sources"):
+        raise ValueError("The two runs must use the same projection sources")
     left, right = records
     for field in (
         "config_sha256",

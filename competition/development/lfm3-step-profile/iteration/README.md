@@ -35,4 +35,18 @@ python -m scripts.benchmarks.lfm3.projection_steps compare \
   "$trial/record-0.json" "$trial/record-1.json" "$trial/arms-0.json" "$trial/arms-1.json"
 ```
 
-The comparison pairs the same optimizer step across launches and requires matching batch and layout hashes, recorded losses, gradient norms and parameter updates. Changing the projection reduction tile from 64 to 32 slowed the paired 32K step by 3.51%. Two independent, single-implementation launches measured a 3.55% slowdown. All four runs recorded identical losses and gradient norms at all ten steps. The two alternating launches together took 102.62 seconds following 20.40 seconds of shared data preparation. The two independent launches used another 65.62 seconds after the caches were warm. These development previews produce no competition result block. [Submitted worker inputs, per-step records and logs](projection-jobs.tar.gz)
+The comparison pairs the same optimizer step across launches and requires matching projection source hashes, batch and layout hashes, recorded losses, gradient norms and parameter updates. Changing the projection reduction tile from 64 to 32 slowed the paired 32K step by 3.51%. Two independent, single-implementation launches measured a 3.55% slowdown. All four runs recorded identical losses and gradient norms at all ten steps. The two alternating launches together took 102.62 seconds following 20.40 seconds of shared data preparation. The two independent launches used another 65.62 seconds after the caches were warm. These development previews produce no competition result block. [Submitted worker inputs, per-step records and logs](projection-jobs.tar.gz)
+
+
+## Attention projections
+
+Eleven attention layers project the same hidden states to query, key, value and a 16-column output gate. At 32K, computing all four separately took 4.36 ms per layer including backward. Joining the four weights, performing one BF16 projection and restoring the four contiguous outputs took 3.80 ms. The test included weight concatenation and its backward on each iteration. The forward outputs matched at 32K. The relative L2 difference in the BF16 input gradient was 0.00317. [Separate, KV, QKV and QKVG timings](attention-projections.csv)
+
+In the packed 32K trainer, the joined projections reached 44,579 tokens/s between controls at 44,159 and 44,149. That single estimate is 0.96% above the mean control, inside the 1% noise band. Mean loss differed by 0.0092% and peak allocation rose by 0.13 GiB. The training preset still uses separate projections. The first job measured one control and then stopped because the experimental patch failed to apply. The retry checked the patch against the deployment tree before launch. [All trainer launches](attention-trainer.csv) · [Kernel and trainer job records](attention-jobs.tar.gz)
+
+
+## Validation and GPU use
+
+An 8K comparison using identical projection source in both arms gave a 0.12% difference in full-step time. Both sources had the same SHA-256 digest. This is one observation of timing variation. The 32K calibration above used a real change to the reduction tile.
+
+Ruff, all 37 focused CPU tests and the test-file conventions passed in the public Halo image. The full convention run reproduced the GPT-OSS routing failure on the competition base. It also caught a misplaced test entry point, which was corrected and rechecked. This round used 18 GPU minutes and 10 CPU minutes for $1.14, including the failed patch launch. [Validation logs, source snapshots and billing](validation-jobs.tar.gz)

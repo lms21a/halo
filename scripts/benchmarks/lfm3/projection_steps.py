@@ -1,6 +1,7 @@
 """Replay two gate/up implementations within a real SFT launch for development timing."""
 
 import argparse
+import hashlib
 import json
 import os
 import runpy
@@ -77,6 +78,10 @@ def main():
         parser.error("The assignments and the trainer record need separate output paths")
     if int(os.environ.get("WORLD_SIZE", "1")) != 1 or torch.cuda.get_device_capability() != (12, 0):
         parser.error("Use one SM120 GPU")
+    sources = {
+        "control": hashlib.sha256(Path(swiglu.__file__).read_bytes()).hexdigest(),
+        "candidate": hashlib.sha256(args.candidate.read_bytes()).hexdigest(),
+    }
     schedule = ProjectionSchedule(load_projection(args.candidate, 0), args.offset)
     original = entrypoint.configure_balancing_and_build_callbacks
 
@@ -90,7 +95,9 @@ def main():
         patch.object(entrypoint, "configure_balancing_and_build_callbacks", callbacks),
     ):
         runpy.run_path(recorder, run_name="__main__")
-    args.out.write_text(json.dumps({"warm_calls": schedule.warm_calls, "steps": schedule.steps}, indent=2) + "\n")
+    args.out.write_text(
+        json.dumps({"sources": sources, "warm_calls": schedule.warm_calls, "steps": schedule.steps}, indent=2) + "\n"
+    )
 
 
 if __name__ == "__main__":

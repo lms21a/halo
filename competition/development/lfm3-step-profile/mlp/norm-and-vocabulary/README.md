@@ -20,3 +20,35 @@ In separate 32K trainer launches, 1,024-token controls reached 43,166 and 43,198
 With the RMSNorm and vocabulary changes together at 16K, three rotated launches per variant gave 41,825 tokens/s for the two changes alone, 42,112 with PyTorch applying the MLP scales in the matrix epilogue, and 42,266 with explicit cuBLASLt algorithms. The explicit choice gained 1.05% against the first variant and 0.36% against the PyTorch variant. The PyTorch variant gained 0.69% against the first variant, within the noise band. All ten losses matched across the three variants. The preset uses the PyTorch operation, which avoids three output rescaling passes and leaves kernel selection to the installed CUDA library. [Rotated trainer launches and source](16k-combined-trials.tar.gz)
 
 At 32K, the profiled optimizer step dropped from 751.89 to 736.55 ms. All 119 RMSNorm input-gradient clears disappeared. Normalization dropped from 73.05 to 63.12 ms, vocabulary projection and loss from 75.03 to 71.34 ms, and the MLP from 255.47 to 251.13 ms. All 48 residual gradient accumulations remained. [Paired full-step profiles](profiles.csv)
+
+## Full benchmark
+
+The runs compare unmodified Halo at `2e91de0e` with the integrated preset at `42d1ef82` in the same job. At 8K, 16K and 32K they also run the preceding preset at `1f1bfd1b`. Each side gets one warmup and three measured ten-update launches with rotating order. Throughput is the median in tokens/s. OOM means the run exhausted GPU memory.
+
+| Context | Batch | Stock | Previous preset | Current preset | Gain over previous | Peak GiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,024 | 1 | 10,025 | — | 10,611 | — | 14.18 |
+| 1,024 | 14 | 7,301 | — | 23,606 | — | 41.73 |
+| 2,048 | 1 | 12,455 | — | 14,825 | — | 14.94 |
+| 2,048 | 7 | 7,297 | — | 23,383 | — | 41.73 |
+| 4,096 | 1 | 11,833 | — | 14,374 | — | 19.88 |
+| 4,096 | 3 | 7,832 | — | 23,340 | — | 37.36 |
+| 8,192 | 1 | 9,710 | 38,618 | 39,408 | +2.04% | 23.08 |
+| 16,384 | 1 | OOM | 41,124 | 42,128 | +2.44% | 33.79 |
+| 32,768 | 1 | OOM | 43,247 | 44,243 | +2.30% | 55.21 |
+| 65,536 | 1 | OOM | — | 31,353 | — | 66.12 |
+| 131,072 | 1 | OOM | — | OOM | — | — |
+
+[Unrounded results, loss comparisons and job IDs](benchmark.csv) · [Full-step GPU profiles](profiles.csv)
+
+At each shape the fitting launches matched on batch and layout digests, software versions and all 286 updated parameter tensors. Both GPU suites passed, including the masked-target, gradient overwrite and scaled-matmul tests. Ruff and all 36 focused CPU tests passed. The GPT-OSS routing test failed its cosine-similarity assertion on the unmodified base and on the integrated branch.
+
+Hugging Face recorded 112 GPU minutes and 9 CPU minutes across this round, for $5.39 in total. The first CPU validation was superseded and one CPU launcher failed before the corrected run. [Validation logs and billing records](checks-and-billing.tar.gz)
+
+Each archive contains the actual submitted worker, input patches and trainer output. The 8K, 16K and 32K archives include the full-step traces for the previous and current presets. [8K](target8-runs.tar.gz) · [16K and 32K](long-runs.tar.gz) · [1K to 4K](short-runs.tar.gz) · [4K × 3 and 2K × 7](ma-runs.tar.gz) · [1K × 14 and 64K](mb-runs.tar.gz) · [128K](cap-runs.tar.gz)
+
+Run the comparison on one RTX PRO 6000 from the checkout in the public Blackwell image. Choose a new output directory for each run.
+
+```bash
+python -m scripts.benchmarks.lfm3.rtx_pro_6000 --seq 32768 --batch 1 --out /scratch/lfm3-norm-vocabulary-32k
+```

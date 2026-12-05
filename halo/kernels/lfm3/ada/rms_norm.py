@@ -45,15 +45,29 @@ def _forward(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, Q=None):
 
 
 @triton.jit
-def _rows(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, ROWS: tl.constexpr):
+def _rows(
+    X,
+    W,
+    Y,
+    RSTD,
+    H: tl.constexpr,
+    EPS: tl.constexpr,
+    ROWS: tl.constexpr,
+    COMPACT=None,
+    HEADS: tl.constexpr = 1,
+    TOKEN_STRIDE: tl.constexpr = 0,
+):
     rows = tl.program_id(0) * ROWS + tl.arange(0, ROWS)
+    starts = rows * H
+    if COMPACT is not None:
+        starts = (rows // HEADS) * TOKEN_STRIDE + (rows % HEADS) * H
     lane = tl.arange(0, 32)
     a0 = tl.full((ROWS, 32), 0.0, tl.float32)
     a1 = tl.full((ROWS, 32), 0.0, tl.float32)
     a2 = tl.full((ROWS, 32), 0.0, tl.float32)
     a3 = tl.full((ROWS, 32), 0.0, tl.float32)
     for block in tl.static_range(H // 128):
-        ix = rows[:, None] * H + block * 128 + lane[None, :] * 4
+        ix = starts[:, None] + block * 128 + lane[None, :] * 4
         x0 = tl.load(X + ix).to(tl.float32)
         x1 = tl.load(X + ix + 1).to(tl.float32)
         x2 = tl.load(X + ix + 2).to(tl.float32)
@@ -67,7 +81,9 @@ def _rows(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, ROWS: tl.constexpr)
     tl.store(RSTD + rows, scale)
     c = tl.arange(0, H)
     idx = rows[:, None] * H + c[None, :]
-    x = tl.load(X + idx).to(tl.float32)
+    x = tl.load(X + starts[:, None] + c[None, :]).to(tl.float32)
+    if COMPACT is not None:
+        tl.store(COMPACT + idx, x)
     normalized = (x * scale[:, None]).to(X.dtype.element_ty).to(tl.float32)
     tl.store(Y + idx, normalized * tl.load(W + c)[None, :].to(tl.float32))
 
@@ -126,23 +142,44 @@ class _LFM3RMSNorm(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x, weight, eps, fused_rows):
         ctx.packed_backward = False
-        source = x.contiguous()
-        rows = source.numel() // source.shape[-1]
+        rows = x.numel() // x.shape[-1]
         if (
             fused_rows
-            and source.dtype == torch.bfloat16
-            and source.shape[-1] in (128, 2048)
+            and x.dtype == torch.bfloat16
+            and x.shape[-1] in (128, 2048)
             and rows % 8 == 0
             and torch.__version__.startswith("2.11.")
         ):
             ctx.packed_backward = True
+            # The joined projection interleaves all heads for each token. Save the compact
+            # BF16 source for Liger while normalizing, so it needs a single input traversal.
+            joined = (
+                not x.is_contiguous()
+                and x.ndim == 4
+                and x.size(0) == 1
+                and x.size(-1) == 128
+                and x.stride()[-2:] == (128, 1)
+            )
+            source = x.new_empty(x.shape) if joined else x.contiguous()
             output = torch.empty_like(source)
-            rstd = torch.empty(rows, device=source.device, dtype=torch.float32)
+            rstd = torch.empty(rows, device=x.device, dtype=torch.float32)
             _rows[(rows // 8,)](
-                source, weight, output, rstd, source.shape[-1], eps, 8, num_warps=8, enable_fp_fusion=False
+                x if joined else source,
+                weight,
+                output,
+                rstd,
+                x.shape[-1],
+                eps,
+                8,
+                source if joined else None,
+                x.size(2) if joined else 1,
+                x.stride(1) if joined else 0,
+                num_warps=8,
+                enable_fp_fusion=False,
             )
             ctx.save_for_backward(source, weight, rstd)
             return output
+        source = x.contiguous()
         if (
             source.dtype == torch.bfloat16
             and source.shape[-1] in (128, 2048)

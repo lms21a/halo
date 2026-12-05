@@ -11,9 +11,10 @@ from torch import nn
 from torch.nn import functional as F
 
 from halo.kernels.lfm3 import compact_mlp, nvfp4, tensor_fp8
-from halo.kernels.lfm3.ada.rms_norm import _packed_norm_grad, install_packed_rms_norm
+from halo.kernels.lfm3.ada.rms_norm import _packed_norm_grad, install_packed_rms_norm, lfm3_rms_norm
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
+from halo.kernels.lfm3.residual_norm import _ResidualNorm
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
 from tests.common.harness import gpu_test_main
 from tests.common.numerics import max_abs_rel_err
@@ -196,6 +197,38 @@ def check_packed_norm(fused_rows=False):
             assert torch.equal(module(x[:, :1]), Lfm3RMSNorm.forward(module, x[:, :1]))
 
 
+def check_strided_heads_and_residual():
+    # Both slices share their token stride but only the key starts at a nonzero storage offset.
+    packed = torch.randn((1, 128, 3088), device="cuda", dtype=torch.bfloat16)
+    for offset, heads in ((0, 16), (2048, 4)):
+        x = packed[..., offset : offset + heads * 128].view(1, 128, heads, 128).detach().requires_grad_()
+        compact = x.detach().contiguous().requires_grad_()
+        weight = torch.randn(128, device=x.device, dtype=x.dtype, requires_grad=True)
+        grad = torch.randn_like(compact)
+        y = lfm3_rms_norm(x, weight, 1.0e-6, fused_rows=True)
+        ref = lfm3_rms_norm(compact, weight, 1.0e-6, fused_rows=True)
+        assert torch.equal(y, ref)
+        assert all(
+            torch.equal(a, b)
+            for a, b in zip(
+                torch.autograd.grad(y, (x, weight), grad),
+                torch.autograd.grad(ref, (compact, weight), grad),
+                strict=True,
+            )
+        )
+    x = torch.randn((1, 512, 2048), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    weight = torch.randn(2048, device=x.device, dtype=x.dtype, requires_grad=True)
+    residual, y = _ResidualNorm.apply(x, weight, 1.0e-6)
+    ref = lfm3_rms_norm(x, weight, 1.0e-6, fused_rows=True)
+    assert torch.equal(ref, y) and torch.equal(residual, x)
+    # Exercise non-contiguous incoming gradients as well as cancellation in the BF16 sum.
+    skip_grad = torch.randn((1, 2048, 512), device=x.device, dtype=x.dtype).transpose(1, 2)
+    norm_grad = torch.randn_like(skip_grad)
+    dx, dw = torch.autograd.grad(ref, (x, weight), norm_grad)
+    actual_dx, actual_dw = torch.autograd.grad((residual, y), (x, weight), (skip_grad, norm_grad))
+    assert torch.equal(actual_dx, dx + skip_grad) and torch.equal(actual_dw, dw)
+
+
 def check_nvfp4_pack():
     # The oracle compares directly with E2M1 midpoints and checks the cuBLAS swizzle independently.
     x = torch.randn((256, 256), device="cuda", dtype=torch.bfloat16)
@@ -337,6 +370,8 @@ def run(ctx):
     if torch.cuda.get_device_capability() == (12, 0):
         check_packed_norm()
         check_packed_norm(fused_rows=True)
+        if torch.__version__.startswith("2.11."):
+            check_strided_heads_and_residual()
         check_nvfp4_pack()
         check_mlp_gradient_packing()
         check_rms_norm_output_writes()

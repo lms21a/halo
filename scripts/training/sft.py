@@ -3,6 +3,7 @@
 
 import logging
 
+import torch
 from trl import SFTConfig
 
 from halo.callbacks.generate_examples import GenerateExamplesCallback
@@ -65,6 +66,8 @@ from halo.entrypoints.script import (
 from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
 from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
 from halo.kernels.lfm3.mlp_precision import configure_lfm3_matmul_workspace, install_mlp_precision
+from halo.kernels.lfm3.packed_attention import install_joined_attention
+from halo.kernels.lfm3.residual_norm import install_residual_norm
 from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
 from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks, warm_packed_vocabulary
@@ -468,6 +471,9 @@ def main():
             raise ValueError("nvfp4-backward requires batch one, 8K, 16K or 32K tokens, and fused LFM3 loss")
         if args.lfm3_fused_rms_norm:
             install_packed_rms_norm(model, tokens, fused_rows=args.lfm3_precision == "nvfp4-backward")
+            if args.lfm3_precision == "nvfp4-backward" and torch.__version__.startswith("2.11."):
+                install_joined_attention(model, tokens)
+                install_residual_norm(model, tokens)
         if args.lfm3_gated_conv:
             install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
         if args.lfm3_checkpoint_attention:

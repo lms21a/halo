@@ -5,10 +5,18 @@ import triton
 import triton.language as tl
 from torch.autograd.function import once_differentiable
 from triton.language.extra.cuda.libdevice import rint
+from triton.tools.tensor_descriptor import TensorDescriptor
 
 from halo.kernels.lfm3 import nvfp4
 from halo.kernels.lfm3 import tensor_fp8 as fp
 from halo.kernels.lfm3.ada.matmul import pack, product
+
+
+@triton.jit
+def _scaled_gate_product(gate, up):
+    silu = (gate * tl.sigmoid(gate)).to(tl.bfloat16).to(tl.float32)
+    activation = (silu * up).to(tl.bfloat16).to(tl.float32)
+    return tl.clamp(activation * 4.0, -448.0, 448.0)
 
 
 @triton.jit
@@ -25,9 +33,7 @@ def _store_gate_buffers(
     group,
     SAVE_GATES: tl.constexpr = False,
 ):
-    silu = (gate * tl.sigmoid(gate)).to(tl.bfloat16).to(tl.float32)
-    activation = (silu * up).to(tl.bfloat16).to(tl.float32)
-    tl.store(PRODUCT + t[:, None] * WIDTH + c[None, :], tl.clamp(activation * 4.0, -448.0, 448.0))
+    tl.store(PRODUCT + t[:, None] * WIDTH + c[None, :], _scaled_gate_product(gate, up))
     if SAVE_GATES:
         tl.store(SAVED + t[:, None] * (2 * WIDTH) + c[None, :], gate)
         tl.store(SAVED + t[:, None] * (2 * WIDTH) + WIDTH + c[None, :], up)
@@ -104,6 +110,83 @@ def _paired_projections(
 
 
 @triton.jit
+def _interleave_weights(G, U, SG, SU, OUT, H: tl.constexpr, BC: tl.constexpr, BLOCK: tl.constexpr):
+    index = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
+    side = tl.program_id(1)
+    if side == 0:
+        value = tl.load(G + index).to(tl.float32) / tl.load(SG)
+    else:
+        value = tl.load(U + index).to(tl.float32) / tl.load(SU)
+    # Each output tile contains BC gate rows followed by their corresponding up rows.
+    tile = H * BC
+    destination = (index // tile * 2 + side) * tile + index % tile
+    tl.store(OUT + destination, value.to(tl.float8e4nv))
+
+
+@triton.jit
+def _joint_projection(
+    X,
+    W,
+    SX,
+    SG,
+    SU,
+    PRODUCT,
+    SAVED,
+    T: tl.constexpr,
+    N: tl.constexpr,
+    H: tl.constexpr,
+    BT: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+):
+    pid = tl.program_id(0)
+    columns = N // BC
+    first = pid // (8 * columns) * 8
+    count = tl.minimum(T // BT - first, 8)
+    local = pid % (8 * columns)
+    row = (first + local % count) * BT
+    col = local // count * BC
+    acc = tl.full((BT, 2 * BC), 0, tl.float32)
+    for k in range(H // BK):
+        x = X.load([row, k * BK])
+        w = W.load([col * 2, k * BK])
+        acc = tl.dot(x, tl.trans(w), acc, max_num_imprecise_acc=0)
+    gate, up = tl.split(tl.permute(tl.reshape(acc, (BT, 2, BC)), (0, 2, 1)))
+    gate = (gate * (tl.load(SX) * tl.load(SG))).to(tl.bfloat16).to(tl.float32)
+    up = (up * (tl.load(SX) * tl.load(SU))).to(tl.bfloat16).to(tl.float32)
+    PRODUCT.store([row, col], _scaled_gate_product(gate, up).to(tl.float8e4nv))
+    SAVED.store([row, col], gate.to(tl.float8e4nv))
+    SAVED.store([row, col + N], up.to(tl.float8e4nv))
+
+
+def _joined_gate_up(x, gate, up, sx, product, saved):
+    tokens, hidden = x.shape
+    width = gate.size(0)
+    bt, bc, bk = 128, 64, 64
+    sg, su = fp.tensor_scale(gate) * 32.0, fp.tensor_scale(up) * 32.0
+    weight = x.new_empty((2 * width, hidden))
+    _interleave_weights[(gate.numel() // 2048, 2)](gate, up, sg, su, weight, hidden, bc, 2048)
+    desc = TensorDescriptor.from_tensor
+    _joint_projection[(tokens // bt * (width // bc),)](
+        desc(x, [bt, bk]),
+        desc(weight, [2 * bc, bk]),
+        sx,
+        sg,
+        su,
+        desc(product, [bt, bc]),
+        desc(saved, [bt, bc]),
+        tokens,
+        width,
+        hidden,
+        bt,
+        bc,
+        bk,
+        num_warps=4,
+        num_stages=3,
+    )
+
+
+@triton.jit
 def _derivatives(
     SAVED,
     SCALES,
@@ -173,7 +256,7 @@ def packed_swiglu_scales(weight, *, use_nvfp4=False):
 
 class PackedSwiGLU(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, x, gate, up, down, product_scale, derivative_scale, use_nvfp4=False):
+    def forward(ctx, x, gate, up, down, product_scale, derivative_scale, use_nvfp4=False, joined=False):
         flat = x.reshape(-1, x.size(-1))
         t, h = flat.shape
         n = gate.size(0)
@@ -190,12 +273,18 @@ class PackedSwiGLU(torch.autograd.Function):
             (xq, sx), (xt, xscale) = nvfp4.pack_mixed(flat, fp.tensor_scale(flat) * 32.0)
         else:
             xq, sx = pack(flat)[0]
-        gq, sg = pack(gate)[0]
-        uq, su = pack(up)[0]
-        bt, bc = (128, 64) if use_nvfp4 else (64, 128)
-        _paired_projections[(t // bt * (n // bc),)](
-            xq, gq, uq, sx, sg, su, prod, values, scales, t, n, h, bt, 64, bc, use_nvfp4, num_warps=4, num_stages=3
-        )
+        if joined:
+            if not use_nvfp4:
+                raise ValueError("Joined gate/up requires the NVFP4 backward path")
+            _joined_gate_up(xq, gate, up, sx, prod, values)
+        else:
+            gq, sg = pack(gate)[0]
+            uq, su = pack(up)[0]
+            bt, bc = (128, 64) if use_nvfp4 else (64, 128)
+            _paired_projections[(t // bt * (n // bc),)](
+                xq, gq, uq, sx, sg, su, prod, values, scales, t, n, h, bt, 64, bc, use_nvfp4, num_warps=4, num_stages=3
+            )
+        ctx.joined = joined
         ctx.use_nvfp4 = use_nvfp4
         if not use_nvfp4:
             xt, xscale = pack(flat, row=False, column=True)[1]
@@ -219,7 +308,8 @@ class PackedSwiGLU(torch.autograd.Function):
             grad = nvfp4.buffers(dp, t, 2 * n)
             gate_columns = nvfp4.buffers(dp, 2 * n, t)
             down_columns = nvfp4.buffers(dp, n, t)
-            _derivatives[(n // 64, t // 32)](
+            bt, bc = (64, 32) if ctx.joined else (32, 64)
+            _derivatives[(n // bc, t // bt)](
                 values,
                 scales,
                 dp,
@@ -231,8 +321,8 @@ class PackedSwiGLU(torch.autograd.Function):
                 t,
                 t,
                 n,
-                32,
-                64,
+                bt,
+                bc,
                 grad[1],
                 gate_columns[1],
                 down_columns[1],
@@ -259,5 +349,5 @@ class PackedSwiGLU(torch.autograd.Function):
             dx = product((grad, gs), fp.backward_weight_pair(gate, up, scale_multiplier=32.0))
             del grad
             dw_gate, dw_up = product((gt, gs), (xt, xscale)).chunk(2)
-        grads = (dx.reshape_as(upstream), dw_gate, dw_up, dw_down, None, None, None)
+        grads = (dx.reshape_as(upstream), dw_gate, dw_up, dw_down, None, None, None, None)
         return grads[: len(ctx.needs_input_grad)]

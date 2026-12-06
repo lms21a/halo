@@ -94,7 +94,9 @@ def _forward(mlp, mode, tokens, retain, fused_gate_up, scales, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
         raise ValueError(f"{mode} expects a full packed batch with {tokens} BF16 tokens")
     if mode in _PACKED_MODES:
-        return PackedSwiGLU.apply(x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales, mode in _NVFP4_MODES)
+        return PackedSwiGLU.apply(
+            x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, *scales, mode in _NVFP4_MODES, fused_gate_up
+        )
     if mode in ("compact-fp8", "compact-block"):
         return compact_swiglu(
             x, mlp.w1.weight, mlp.w3.weight, mlp.w2.weight, retain=retain, fused_gate_up=fused_gate_up
@@ -123,8 +125,8 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
     depth = len(layers)
     if retain_layers is not None and (mode not in ("compact-fp8", "compact-block") or not 0 <= retain_layers <= depth):
         raise ValueError(f"lfm3_retain_mlp_layers requires a compact precision mode and a count from 0 to {depth}")
-    if fused_gate_up and mode not in ("compact-fp8", "compact-block"):
-        raise ValueError("lfm3_fused_gate_up requires a compact precision mode")
+    if fused_gate_up and mode not in ("compact-fp8", "compact-block", "nvfp4-backward"):
+        raise ValueError("lfm3_fused_gate_up requires compact-fp8, compact-block or nvfp4-backward")
     count = depth if retain_layers is None else retain_layers
     for index, layer in enumerate(layers):
         mlp = layer.feed_forward

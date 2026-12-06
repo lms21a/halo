@@ -52,3 +52,5 @@ An 8K comparison using identical projection source in both arms gave a 0.12% dif
 Ruff, all 37 focused CPU tests and the test-file conventions passed in the public Halo image. The full convention run reproduced the GPT-OSS routing failure on the competition base. It also caught a misplaced test entry point, which was corrected and rechecked. This round used 18 GPU minutes and 10 CPU minutes for $1.14, including the failed patch launch. [Validation logs, source snapshots and billing](validation-jobs.tar.gz)
 
 The [attention layout and residual-gradient experiments](attention-layout/) measure the projection together with query/key normalization and compare the two changes in the trainer.
+
+The [32K MLP breakdown and joined gate/up measurements](mlp-32k/) cover projection packing, SwiGLU backward and full training at 8K, 16K and 32K.

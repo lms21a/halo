@@ -211,7 +211,9 @@ def main():
         "--checkpoint-conv-layers", type=int, default=0, help="Number of candidate gated convolutions to recompute."
     )
     parser.add_argument(
-        "--fused-gate-up", action="store_true", help="Fuse the candidate compact MLP gate and up projections."
+        "--fused-gate-up",
+        action="store_true",
+        help="Fuse the candidate compact or NVFP4-backward MLP gate and up projections.",
     )
     parser.add_argument("--loss-chunk-multiplier", type=int, help="Liger chunk budget multiplier with --fused-loss.")
     parser.add_argument("--fused-rms-norm", action="store_true", help="Fuse packed RMSNorm on the SM120 candidate.")
@@ -226,8 +228,8 @@ def main():
     args = parser.parse_args()
     if args.checkpoint_conv_layers < 0 or (args.checkpoint_conv_layers and not args.gated_conv):
         parser.error("--checkpoint-conv-layers requires a nonnegative count and --gated-conv for recomputation")
-    if args.fused_gate_up and args.precision not in ("compact-fp8", "compact-block"):
-        parser.error("--fused-gate-up requires a compact precision mode")
+    if args.fused_gate_up and args.precision not in ("compact-fp8", "compact-block", "nvfp4-backward"):
+        parser.error("--fused-gate-up requires compact-fp8, compact-block or nvfp4-backward")
     if args.loss_chunk_multiplier is not None and (not args.fused_loss or args.loss_chunk_multiplier < 1):
         parser.error("--loss-chunk-multiplier requires --fused-loss and a positive integer")
     if args.offload_gib is not None:

@@ -12,6 +12,7 @@ from torch.nn import functional as F
 
 from halo.kernels.lfm3 import compact_mlp, nvfp4, tensor_fp8
 from halo.kernels.lfm3.ada.rms_norm import _packed_norm_grad, install_packed_rms_norm, lfm3_rms_norm
+from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU, packed_swiglu_scales
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
 from halo.kernels.lfm3.residual_norm import _ResidualNorm
@@ -257,6 +258,28 @@ def check_nvfp4_pack():
         assert torch.equal(actual, base * (multiplier / 65536.0))
 
 
+def check_joined_gate_up():
+    torch.manual_seed(127)
+
+    def sample(shape, scale):
+        return (torch.randn(shape, device="cuda", dtype=torch.bfloat16) * scale).requires_grad_()
+
+    x = sample((1, 512, 256), 1.0)
+    gate = sample((384, 256), 0.035)
+    up = sample((384, 256), 0.014)
+    down = sample((256, 384), 0.024)
+    inputs = (x, gate, up, down)
+    scales = packed_swiglu_scales(gate, use_nvfp4=True)
+    grad = torch.randn_like(x) / 8192
+    reference = PackedSwiGLU.apply(*inputs, *scales, True, False)
+    joined = PackedSwiGLU.apply(*inputs, *scales, True, True)
+    assert torch.equal(joined, reference)
+    for a, b in zip(
+        torch.autograd.grad(joined, inputs, grad), torch.autograd.grad(reference, inputs, grad), strict=True
+    ):
+        assert torch.equal(a, b)
+
+
 def check_mlp_gradient_packing():
     # Each block contains a signed zero, E2M1 midpoints, and a maximum that selects its E4M3 scale.
     device = torch.device("cuda")
@@ -373,6 +396,8 @@ def run(ctx):
         if torch.__version__.startswith("2.11."):
             check_strided_heads_and_residual()
         check_nvfp4_pack()
+        check_joined_gate_up()
+        ada_checks["joined_gate_up"] = True
         check_mlp_gradient_packing()
         check_rms_norm_output_writes()
         check_vocabulary_chunk_boundaries()

@@ -34,7 +34,7 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     ]
     if packed_mlp:
         flags.append("--fused-rms-norm")
-    elif precision == "compact-fp8":
+    if precision == "compact-fp8" or (precision == "nvfp4-backward" and sequence_length == 32768):
         flags.append("--fused-gate-up")
     if tokens >= 8192:
         flags.extend(["--head-attention", "flex_attention"])

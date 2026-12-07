@@ -68,15 +68,47 @@ def _rope(
     _rotate(K, OK, token, c1, c2, s1, s2, HK, D, BACKWARD, UPCAST)
 
 
-def _launch(q, k, cos, sin, *, backward, upcast):
-    q, k = q.transpose(1, 2).contiguous(), k.transpose(1, 2).contiguous()
+def _launch_bthd(q, k, cos, sin, *, backward, upcast):
+    q, k = q.contiguous(), k.contiguous()
     b, t, hq, d = q.shape
     oq, ok = torch.empty_like(q), torch.empty_like(k)
     with torch.cuda.device(q.device):
         _rope[(b * t,)](
             q, k, cos, sin, oq, ok, t, hq, k.shape[2], d, cos.shape[0] == 1, backward, upcast, enable_fp_fusion=False
         )
+    return oq, ok
+
+
+def _launch(q, k, cos, sin, *, backward, upcast):
+    oq, ok = _launch_bthd(q.transpose(1, 2), k.transpose(1, 2), cos, sin, backward=backward, upcast=upcast)
     return oq.transpose(1, 2), ok.transpose(1, 2)
+
+
+class _RotaryBTHD(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, q, k, cos, sin, upcast):
+        ctx.upcast = upcast
+        ctx.save_for_backward(cos, sin)
+        return _launch_bthd(q, k, cos, sin, backward=False, upcast=upcast)
+
+    @staticmethod
+    def backward(ctx, dq, dk):
+        cos, sin = ctx.saved_tensors
+        if torch.is_grad_enabled():
+            c, s = cos.unsqueeze(2).float(), sin.unsqueeze(2).float()
+
+            def adjoint(d):
+                left, right = (d.float() * s).chunk(2, dim=-1)
+                return (d.float() * c).to(d.dtype) + torch.cat((right, -left), dim=-1).to(d.dtype)
+
+            return adjoint(dq), adjoint(dk), None, None, None
+        dq, dk = _launch_bthd(dq, dk, cos, sin, backward=True, upcast=ctx.upcast)
+        return dq, dk, None, None, None
+
+
+def apply_lfm3_rotary_bthd(q, k, cos, sin, *, upcast=True):
+    """Apply LFM3 RoPE directly on contiguous [B, T, H, D] query and key tensors without transposing."""
+    return _RotaryBTHD.apply(q, k, cos, sin, upcast)
 
 
 class _Rotary(torch.autograd.Function):

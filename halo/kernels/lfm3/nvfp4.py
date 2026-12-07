@@ -3,6 +3,7 @@
 import torch
 import triton
 import triton.language as tl
+from torch.autograd.function import once_differentiable
 from torch.nn import functional as F
 
 
@@ -112,6 +113,66 @@ def pack_gate_up(gate, up):
     packed, scales = buffers(gate, hidden, 2 * width)
     _transpose_pair[(width // 32, hidden // 64, 2)](gate, up, packed, scales, width, hidden)
     return packed, scales
+
+
+@triton.jit
+def _pack_both(X, RQ, RS, CQ, CS, T: tl.constexpr, H: tl.constexpr, MULT: tl.constexpr):
+    t = tl.program_id(1) * 32 + tl.arange(0, 32)
+    h = tl.program_id(0) * 64 + tl.arange(0, 64)
+    x = tl.load(X + t[:, None] * H + h[None, :]).to(tl.float32) * MULT
+    pack_tile(x, RQ, RS, t, h, H, 32, 64, True)
+    pack_tile(tl.trans(x), CQ, CS, h, t, T, 64, 32, True)
+
+
+def pack_both(x, multiplier=1.0):
+    """Pack an aligned BF16 matrix into both row-major and transposed NVFP4 operands in one pass."""
+    t, h = x.shape
+    if not x.is_contiguous() or t % 128 or h % 128 or x.dtype != torch.bfloat16:
+        raise ValueError("Dual NVFP4 packing requires contiguous, 128-aligned BF16 operands")
+    rq, rs = buffers(x, t, h)
+    cq, cs = buffers(x, h, t)
+    _pack_both[(h // 64, t // 32)](x, rq, rs, cq, cs, t, h, multiplier)
+    return (rq, rs), (cq, cs)
+
+
+_device_scales: dict[torch.device, tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
+
+
+def backward_scales(device: torch.device) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return cached (one, inv_65536, inv_64) float32 tensors on ``device`` without per-call H2D copies."""
+    cached = _device_scales.get(device)
+    if cached is None:
+        base = torch.tensor([1.0, 1.0 / 65536.0, 1.0 / 64.0], dtype=torch.float32, device=device)
+        cached = (base[0:1], base[1:2], base[2:3])
+        _device_scales[device] = cached
+    return cached
+
+
+class _NVFP4BackwardLinear(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, weight):
+        flat = x.reshape(-1, x.size(-1)).contiguous()
+        columns, scale = pack_transposed(flat)
+        out = F.linear(x, weight)
+        ctx.save_for_backward(weight, columns, scale)
+        ctx.input_shape = x.shape
+        return out
+
+    @staticmethod
+    @once_differentiable
+    def backward(ctx, grad):
+        weight, columns, scale = ctx.saved_tensors
+        gflat = grad.reshape(-1, grad.size(-1)).contiguous()
+        dy_nv, dyt = pack_both(gflat, 65536.0)
+        one, inv_65536, inv_64 = backward_scales(gflat.device)
+        dx = scaled_product(dy_nv, pack_transposed(weight, 64.0), inv_65536, inv_64)
+        dw = scaled_product(dyt, (columns, scale), inv_65536, one)
+        return dx.reshape(ctx.input_shape), dw
+
+
+def nvfp4_linear(x, weight):
+    """Exact BF16 forward linear projection with SM120 NVFP4 dX and dW backward."""
+    return _NVFP4BackwardLinear.apply(x, weight)
 
 
 def matmul(a, b):

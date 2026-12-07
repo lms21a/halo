@@ -15,8 +15,10 @@ from halo.kernels.lfm3.ada.rms_norm import _packed_norm_grad, install_packed_rms
 from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU, packed_swiglu_scales
 from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.lfm3.mlp_precision import MODES, install_mlp_precision
-from halo.kernels.lfm3.residual_norm import _ResidualNorm
+from halo.kernels.lfm3.packed_attention import _FusedHeadGate, _FusedQKVNormRope, _NVFP4JoinedQKVGate
+from halo.kernels.lfm3.residual_norm import _AddResidualNorm, _ResidualNorm, _SandwichFinalNorm, _SandwichResidualNorm
 from halo.kernels.lfm3.tensor_fp8 import backward_weight, backward_weight_pair
+from halo.kernels.lfm3_rope import apply_lfm3_rotary_bthd
 from tests.common.harness import gpu_test_main
 from tests.common.numerics import max_abs_rel_err
 
@@ -65,8 +67,9 @@ def check_mode(mode):
         else:
             assert max_abs_rel_err(actual, expected) < 0.16
         assert any(not torch.equal(value, ref) for value, ref in zip(gradients, reference, strict=True))
+        mlp_grad_limit = 0.23 if mode in ("nvfp4-backward", "nvfp4-mlp") else 0.18
         for value, ref in zip(gradients, reference, strict=True):
-            assert max_abs_rel_err(value, ref) < 0.18
+            assert max_abs_rel_err(value, ref) < mlp_grad_limit
         if mode == "nvfp4-mlp":
             assert "forward" not in vars(conv.in_proj) and "forward" not in vars(conv.out_proj)
         if mode in ("compact-block", "nvfp4-backward"):
@@ -79,8 +82,9 @@ def check_mode(mode):
                 dy = dy / 8192
             actual_grad = torch.autograd.grad(projected, (x, proj.weight), dy)
             exact_grad = torch.autograd.grad(expected_projection, (x, proj.weight), dy)
+            conv_grad_limit = 0.18 if mode == "nvfp4-backward" else 0.12
             for value, ref in zip(actual_grad, exact_grad, strict=True):
-                assert not torch.equal(value, ref) and max_abs_rel_err(value, ref) < 0.12
+                assert not torch.equal(value, ref) and max_abs_rel_err(value, ref) < conv_grad_limit
         with torch.no_grad():
             for p, grad in zip(parameters, gradients[1:], strict=True):
                 p.add_(grad, alpha=-0.02)
@@ -377,6 +381,82 @@ def check_ada_vocabulary():
     torch.testing.assert_close(loss, loss.new_tensor(w.size(0)).log())
 
 
+def check_sandwich_and_attention_fusions():
+    torch.manual_seed(17)
+    a = torch.randn((1, 256, 2048), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    b = torch.randn((1, 256, 2048), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    wp = torch.randn(2048, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    wn = torch.randn(2048, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    ds = torch.randn_like(a)
+    dy = torch.randn_like(a)
+
+    post_ref = lfm3_rms_norm(a, wp, 1e-6, fused_rows=True)
+    sum_ref, y_ref = _AddResidualNorm.apply(post_ref, b, wn, 1e-6)
+    grads_ref = torch.autograd.grad((sum_ref, y_ref), (a, b, wp, wn), (ds, dy))
+    sum_f, y_f = _SandwichResidualNorm.apply(a, b, wp, 1e-6, wn, 1e-6)
+    grads_f = torch.autograd.grad((sum_f, y_f), (a, b, wp, wn), (ds, dy))
+    assert torch.equal(sum_f, sum_ref) and torch.equal(y_f, y_ref)
+    for gf, gr in zip(grads_f, grads_ref, strict=True):
+        assert (gf.float() - gr.float()).norm() < 1e-4 * gr.float().norm()
+
+    post_ref2 = lfm3_rms_norm(a, wp, 1e-6, fused_rows=True)
+    y_fin_ref = lfm3_rms_norm(post_ref2 + b, wn, 1e-6, fused_rows=True)
+    g_fin_ref = torch.autograd.grad(y_fin_ref, (a, b, wp, wn), dy)
+    y_fin_f = _SandwichFinalNorm.apply(a, b, wp, 1e-6, wn, 1e-6)
+    g_fin_f = torch.autograd.grad(y_fin_f, (a, b, wp, wn), dy)
+    assert torch.equal(y_fin_f, y_fin_ref)
+    for gf, gr in zip(g_fin_f, g_fin_ref, strict=True):
+        assert (gf.float() - gr.float()).norm() < 1e-4 * gr.float().norm()
+
+    joined = torch.randn((1, 256, 3072), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    wq = torch.randn(128, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    wk = torch.randn(128, device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    cos = torch.randn((1, 256, 128), device="cuda", dtype=torch.bfloat16)
+    sin = torch.randn((1, 256, 128), device="cuda", dtype=torch.bfloat16)
+    dq = torch.randn((256, 16, 128), device="cuda", dtype=torch.bfloat16)
+    dk = torch.randn((256, 4, 128), device="cuda", dtype=torch.bfloat16)
+    dv = torch.randn((256, 4, 128), device="cuda", dtype=torch.bfloat16)
+    q_s, k_s, v_s = joined.split((2048, 512, 512), dim=-1)
+    qn = lfm3_rms_norm(q_s.view(1, 256, 16, 128), wq, 1e-6, fused_rows=True)
+    kn = lfm3_rms_norm(k_s.view(1, 256, 4, 128), wk, 1e-6, fused_rows=True)
+    qr_ref, kr_ref = apply_lfm3_rotary_bthd(qn, kn, cos, sin, upcast=True)
+    vr_ref = v_s.contiguous().view(256, 4, 128)
+    g_qkv_ref = torch.autograd.grad((qr_ref[0], kr_ref[0], vr_ref), (joined, wq, wk), (dq, dk, dv))
+    qf, kf, vf = _FusedQKVNormRope.apply(joined, wq, wk, cos, sin, 16, 4, 4, 1e-6, 1e-6, True)
+    g_qkv_f = torch.autograd.grad((qf, kf, vf), (joined, wq, wk), (dq, dk, dv))
+    for out_f, out_r in zip((qf, kf, vf), (qr_ref[0], kr_ref[0], vr_ref), strict=True):
+        assert (out_f.float() - out_r.float()).norm() < 1e-3 * out_r.float().norm()
+    for gf, gr in zip(g_qkv_f, g_qkv_ref, strict=True):
+        assert (gf.float() - gr.float()).norm() < 1e-3 * gr.float().norm()
+
+    x_g = torch.randn((256, 16, 128), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    gate = torch.randn((1, 256, 16), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    dy_g = torch.randn((1, 256, 2048), device="cuda", dtype=torch.bfloat16)
+    ref_g = (x_g * torch.sigmoid(gate.float()).to(x_g.dtype).squeeze(0).unsqueeze(-1)).reshape(1, 256, 2048)
+    g_ref = torch.autograd.grad(ref_g, (x_g, gate), dy_g)
+    actual_g = _FusedHeadGate.apply(x_g, gate)
+    g_act = torch.autograd.grad(actual_g, (x_g, gate), dy_g)
+    assert torch.equal(actual_g, ref_g)
+    for gf, gr in zip(g_act, g_ref, strict=True):
+        assert (gf.float() - gr.float()).norm() < 5e-3 * gr.float().norm()
+
+    x_in = torch.randn((1, 256, 256), device="cuda", dtype=torch.bfloat16, requires_grad=True)
+    wq_p = (torch.randn((256, 256), device="cuda", dtype=torch.bfloat16) * 0.04).requires_grad_()
+    wk_p = (torch.randn((128, 256), device="cuda", dtype=torch.bfloat16) * 0.04).requires_grad_()
+    wv_p = (torch.randn((128, 256), device="cuda", dtype=torch.bfloat16) * 0.04).requires_grad_()
+    wg_p = (torch.randn((16, 256), device="cuda", dtype=torch.bfloat16) * 0.04).requires_grad_()
+    dqkv = torch.randn((1, 256, 512), device="cuda", dtype=torch.bfloat16) / 8192
+    dg_p = torch.randn((1, 256, 16), device="cuda", dtype=torch.bfloat16) / 8192
+    qkv_ref = F.linear(x_in, torch.cat((wq_p, wk_p, wv_p)))
+    gate_ref = F.linear(x_in, wg_p)
+    qkv_grads_ref = torch.autograd.grad((qkv_ref, gate_ref), (x_in, wq_p, wk_p, wv_p, wg_p), (dqkv, dg_p))
+    qkv_act, gate_act = _NVFP4JoinedQKVGate.apply(x_in, wq_p, wk_p, wv_p, wg_p)
+    qkv_grads_act = torch.autograd.grad((qkv_act, gate_act), (x_in, wq_p, wk_p, wv_p, wg_p), (dqkv, dg_p))
+    assert torch.equal(qkv_act, qkv_ref) and torch.equal(gate_act, gate_ref)
+    for gf, gr in zip(qkv_grads_act, qkv_grads_ref, strict=True):
+        assert max_abs_rel_err(gf, gr) < 0.18
+
+
 @gpu_test_main(exact_world_size=1, prefix="lfm3_precision", process_group=False, partial_state=False)
 def run(ctx):
     modes = [
@@ -395,6 +475,8 @@ def run(ctx):
         check_packed_norm(fused_rows=True)
         if torch.__version__.startswith("2.11."):
             check_strided_heads_and_residual()
+            check_sandwich_and_attention_fusions()
+            ada_checks["sandwich_and_attention_fusions"] = True
         check_nvfp4_pack()
         check_joined_gate_up()
         ada_checks["joined_gate_up"] = True

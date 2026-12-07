@@ -9,16 +9,16 @@ from scripts.benchmarks.lfm3.rtx_pro_6000 import comparison_flags
     ("length", "batch", "precision", "checkpoint"),
     [
         (1024, 1, "bf16", False),
-        (1024, 14, "nvfp4-mlp", False),
-        (2048, 7, "nvfp4-mlp", False),
-        (4096, 3, "nvfp4-mlp", False),
+        (1024, 14, "nvfp4-backward", False),
+        (2048, 7, "nvfp4-backward", False),
+        (4096, 3, "nvfp4-backward", False),
         (1025, 8, "compact-fp8", False),
         (2048, 1, "compact-fp8", False),
         (4096, 1, "compact-fp8", False),
         (8192, 1, "nvfp4-backward", False),
-        (8192, 2, "nvfp4-mlp", False),
+        (8192, 2, "nvfp4-backward", False),
         (16384, 1, "nvfp4-backward", False),
-        (16384, 2, "nvfp4-mlp", False),
+        (16384, 2, "nvfp4-backward", False),
         (32768, 1, "nvfp4-backward", False),
         (32768, 2, "compact-fp8", True),
         (65536, 1, "packed-int4", True),
@@ -33,7 +33,7 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
     assert ("--checkpoint-attention" in flags) == checkpoint
     assert ("--fused-rms-norm" in flags) == (precision in ("packed-int4", "nvfp4-backward"))
     assert ("--fused-gate-up" in flags) == (
-        precision == "compact-fp8" or (precision == "nvfp4-backward" and length == 32768)
+        precision == "compact-fp8" or (precision == "nvfp4-backward" and length * batch == 32768)
     )
     if (length, batch) == (65536, 1):
         assert flags[flags.index("--checkpoint-conv-layers") + 1] == "8"
@@ -43,7 +43,7 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
         assert flags[flags.index("--documents") + 1] == "4096"
     else:
         assert "--documents" not in flags
-    if length * batch >= 8192:
+    if length * batch >= 8192 and precision != "nvfp4-backward":
         assert flags[flags.index("--head-attention") + 1] == "flex_attention"
     else:
         assert "--head-attention" not in flags

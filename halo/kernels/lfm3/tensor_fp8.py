@@ -3,6 +3,8 @@
 import torch
 import triton
 import triton.language as tl
+from torch.autograd.function import once_differentiable
+from torch.nn import functional as F
 from triton.language.extra.cuda.libdevice import rint
 
 
@@ -161,3 +163,32 @@ def backward_weight_pair(gate, up, *, scale_multiplier=1.0):
         gate, scale, columns, scale, rows, width, 2 * rows, False, True, 32, 128, up, num_warps=4
     )
     return columns, scale
+
+
+class _TensorFP8Linear(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, weight, forward_fp8):
+        flat = x.reshape(-1, x.size(-1))
+        if forward_fp8:
+            (xr, scale), (columns, _) = quantize(flat, row=True, column=True)
+            (wr, wscale), _ = quantize(weight, row=True, column=False)
+            out = scaled_mm((xr, scale), (wr, wscale)).reshape(*x.shape[:-1], weight.size(0))
+        else:
+            _, (columns, scale) = quantize(flat, row=False, column=True)
+            out = F.linear(x, weight)
+        ctx.save_for_backward(weight, columns, scale)
+        ctx.input_shape = x.shape
+        return out
+
+    @staticmethod
+    @once_differentiable
+    def backward(ctx, grad):
+        weight, columns, scale = ctx.saved_tensors
+        rows, transposed = quantize(grad.reshape(-1, grad.size(-1)), column=True)
+        dx = scaled_mm(rows, backward_weight(weight))
+        return dx.reshape(ctx.input_shape), scaled_mm(transposed, (columns, scale)), None
+
+
+def fp8_linear(x, weight, *, forward_fp8=True):
+    """Linear projection with single-pass tensor-scaled FP8 backward and optional FP8 forward."""
+    return _TensorFP8Linear.apply(x, weight, forward_fp8)

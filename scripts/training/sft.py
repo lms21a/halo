@@ -2,6 +2,8 @@
 """Distributed SFT (text or VLM): the model class follows the checkpoint, the data path the run."""
 
 import logging
+import queue
+import threading
 
 import torch
 from trl import SFTConfig
@@ -299,6 +301,114 @@ def _prepare_vlm_data(
     return ds["train"], ds["test"], None, collator
 
 
+class _PrefetchDataLoader:
+    """Overlap single-process CPU collation with GPU compute via a one-batch background queue."""
+
+    def __init__(self, loader):
+        self._loader = loader
+
+    def __len__(self):
+        return len(self._loader)
+
+    def __getattr__(self, name):
+        return getattr(self._loader, name)
+
+    def __iter__(self):
+        sentinel = object()
+        items: queue.Queue = queue.Queue(maxsize=1)
+        stop = threading.Event()
+
+        def produce():
+            try:
+                for batch in self._loader:
+                    if stop.is_set():
+                        break
+                    items.put(batch)
+            except BaseException as exc:
+                items.put(exc)
+            finally:
+                items.put(sentinel)
+
+        worker = threading.Thread(target=produce, daemon=True)
+        worker.start()
+        try:
+            while True:
+                item = items.get()
+                if item is sentinel:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            stop.set()
+            while not items.empty():
+                items.get_nowait()
+            worker.join(timeout=1.0)
+
+
+def _install_fused_adamw_grad_clip(trainer) -> None:
+    """Fold max_grad_norm scaling into PyTorch fused AdamW's grad_scale to skip the _foreach_mul_ pass."""
+    original_create = trainer.create_optimizer
+
+    def create_optimizer():
+        opt = original_create()
+        raw_opt = getattr(opt, "optimizer", opt)
+        if (
+            not isinstance(raw_opt, torch.optim.AdamW)
+            or not raw_opt.defaults.get("fused", False)
+            or trainer.accelerator.scaler is not None
+        ):
+            return opt
+        orig_clip = trainer.accelerator.clip_grad_norm_
+        pending = {"scale": None, "found_inf": None}
+
+        def deferred_clip_grad_norm_(parameters, max_norm, norm_type=2):
+            if norm_type != 2 or not (max_norm and 0 < max_norm < float("inf")):
+                return orig_clip(parameters, max_norm, norm_type=norm_type)
+            params = list(parameters.parameters()) if hasattr(parameters, "parameters") else list(parameters)
+            grads = [p.grad for p in params if p.grad is not None]
+            if not grads:
+                return torch.tensor(0.0, device=trainer.args.device)
+            norms = torch._foreach_norm(grads, dtype=torch.float32)
+            total_norm = torch.linalg.vector_norm(torch.stack(norms))
+            clip_coef = torch.clamp(float(max_norm) / (total_norm + 1e-6), max=1.0)
+            pending["scale"] = (1.0 / clip_coef).to(torch.float32)
+            pending["found_inf"] = (~torch.isfinite(total_norm)).to(torch.float32)
+            return total_norm
+
+        def pre_hook(optimizer, _args, _kwargs):
+            if pending["scale"] is not None:
+                optimizer.grad_scale = pending["scale"]
+                optimizer.found_inf = pending["found_inf"]
+
+        def post_hook(optimizer, _args, _kwargs):
+            optimizer.grad_scale = None
+            optimizer.found_inf = None
+            pending["scale"] = None
+            pending["found_inf"] = None
+
+        trainer.accelerator.clip_grad_norm_ = deferred_clip_grad_norm_
+        raw_opt.register_step_pre_hook(pre_hook)
+        raw_opt.register_step_post_hook(post_hook)
+        return opt
+
+    trainer.create_optimizer = create_optimizer
+
+
+def _install_cpu_batch_prefetch(trainer) -> None:
+    """Wrap the CPU base dataloader in a 1-batch prefetcher when dataloader_num_workers is zero."""
+    original = trainer.get_train_dataloader
+
+    def get_train_dataloader():
+        loader = original()
+        if hasattr(loader, "base_dataloader"):
+            loader.base_dataloader = _PrefetchDataLoader(loader.base_dataloader)
+            return loader
+        return _PrefetchDataLoader(loader)
+
+    trainer.get_train_dataloader = get_train_dataloader
+
+
 def main():
     args, sft_config, model_config, dist_args = parse_script_args(
         SFTScriptArguments, SFTConfig, ModelArguments, ParallelismArguments
@@ -464,15 +574,15 @@ def main():
             raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
         tokens = sft_config.max_length * sft_config.per_device_train_batch_size
         if args.lfm3_precision == "nvfp4-backward" and (
-            sft_config.per_device_train_batch_size != 1
-            or tokens not in (8192, 16384, 32768)
+            not (8192 <= tokens <= 32768)
+            or tokens % 128
             or args.lfm3_loss_chunk_multiplier is None
         ):
-            raise ValueError("nvfp4-backward requires batch one, 8K, 16K or 32K tokens, and fused LFM3 loss")
+            raise ValueError("nvfp4-backward requires 8K to 32K aligned tokens and fused LFM3 loss")
         if args.lfm3_fused_rms_norm:
             install_packed_rms_norm(model, tokens, fused_rows=args.lfm3_precision == "nvfp4-backward")
             if args.lfm3_precision == "nvfp4-backward" and torch.__version__.startswith("2.11."):
-                install_joined_attention(model, tokens)
+                install_joined_attention(model, tokens, deterministic=sft_config.full_determinism)
                 install_residual_norm(model, tokens)
         if args.lfm3_gated_conv:
             install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
@@ -583,6 +693,14 @@ def main():
         callbacks=callbacks,
         **distributed_trainer_kwargs(args, parallelism_config, dataset_presharded=dataset_presharded),
     )
+    if (
+        parallelism_config.world_size == 1
+        and sft_config.dataloader_num_workers == 0
+        and args.lfm3_precision == "nvfp4-backward"
+    ):
+        _install_cpu_batch_prefetch(trainer)
+    if parallelism_config.world_size == 1 and args.lfm3_precision == "nvfp4-backward":
+        _install_fused_adamw_grad_clip(trainer)
     run_trainer(trainer, context, method_name="SFT", extra_start_log=[f"modality: {'vlm' if is_vlm else 'text'}"])
 
 

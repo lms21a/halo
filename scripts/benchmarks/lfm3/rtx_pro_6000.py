@@ -18,12 +18,10 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     tokens = sequence_length * batch_size
     if tokens <= 1024:
         return ["--precision", "bf16", "--gated-conv"]
-    packed_mlp = batch_size == 1 and sequence_length in (8192, 16384, 32768, 65536)
+    packed_mlp = (8192 <= tokens <= 32768 and tokens % 128 == 0) or (batch_size == 1 and sequence_length == 65536)
     precision = "compact-fp8"
     if packed_mlp:
         precision = "packed-int4" if sequence_length == 65536 else "nvfp4-backward"
-    elif batch_size > 1 and 8192 <= tokens <= 32768 and tokens % 128 == 0:
-        precision = "nvfp4-mlp"
     flags = [
         "--precision",
         precision,
@@ -34,9 +32,9 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     ]
     if packed_mlp:
         flags.append("--fused-rms-norm")
-    if precision == "compact-fp8" or (precision == "nvfp4-backward" and sequence_length == 32768):
+    if precision == "compact-fp8" or (precision == "nvfp4-backward" and tokens == 32768):
         flags.append("--fused-gate-up")
-    if tokens >= 8192:
+    if tokens >= 8192 and precision != "nvfp4-backward":
         flags.extend(["--head-attention", "flex_attention"])
     if sequence_length == 65536 and batch_size == 1:
         flags.extend(["--checkpoint-attention", "--checkpoint-conv-layers", "8"])

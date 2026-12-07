@@ -12,8 +12,9 @@ from torch.nn import functional as F
 from halo.kernels.bf16_swiglu import bf16_swiglu
 from halo.kernels.lfm3.ada.swiglu import PackedSwiGLU, packed_swiglu_scales
 from halo.kernels.lfm3.compact_mlp import compact_swiglu
+from halo.kernels.lfm3.nvfp4 import nvfp4_linear
 from halo.kernels.lfm3.row_fp8 import forward_product, fp8_product, quantize_columns, quantize_rows
-from halo.kernels.lfm3.tensor_fp8 import backward_weight, compress_bf16, expand_bf16, quantize, scaled_mm
+from halo.kernels.lfm3.tensor_fp8 import compress_bf16, expand_bf16, fp8_linear
 
 _NVFP4_MODES = ("nvfp4-backward", "nvfp4-mlp")
 _PACKED_MODES = ("packed-int4", *_NVFP4_MODES)
@@ -63,27 +64,12 @@ class _RowFP8Linear(torch.autograd.Function):
         return dx.reshape_as(x), None, *weight_grads
 
 
-class _TensorFP8Linear(torch.autograd.Function):
-    @staticmethod
-    def forward(ctx, x, weight):
-        _, (columns, scale) = quantize(x.reshape(-1, x.size(-1)), row=False, column=True)
-        ctx.save_for_backward(weight, columns, scale)
-        ctx.input_shape = x.shape
-        return F.linear(x, weight)
-
-    @staticmethod
-    @once_differentiable
-    def backward(ctx, grad):
-        weight, columns, scale = ctx.saved_tensors
-        rows, transposed = quantize(grad.reshape(-1, grad.size(-1)), column=True)
-        dx = scaled_mm(rows, backward_weight(weight))
-        return dx.reshape(ctx.input_shape), scaled_mm(transposed, (columns, scale))
-
-
-def _projection_forward(module, tokens, x):
+def _projection_forward(module, tokens, use_nvfp4, x):
     if x.dtype != torch.bfloat16 or x.numel() // x.size(-1) != tokens:
-        raise ValueError(f"compact-block expects a full packed batch with {tokens} BF16 tokens")
-    return _TensorFP8Linear.apply(x, module.weight)
+        raise ValueError(f"packed projection expects a full packed batch with {tokens} BF16 tokens")
+    if use_nvfp4:
+        return nvfp4_linear(x, module.weight)
+    return fp8_linear(x, module.weight, forward_fp8=False)
 
 
 def _unpack_gate(saved):
@@ -175,12 +161,12 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
                     or w.dtype != weight.dtype
                     or not w.requires_grad
                     or not w.is_contiguous()
-                    or any(dim % 16 for dim in w.shape)
+                    or any(dim % (128 if quantized_conv else 16) for dim in w.shape)
                 ):
                     raise ValueError(f"{mode} requires a trainable bias-free aligned BF16 linear for {name}")
                 _warm_and_bind(
                     projection,
-                    partial(_projection_forward, projection, tokens),
+                    partial(_projection_forward, projection, tokens, quantized_conv),
                     w,
                     (projection,),
                     tokens,

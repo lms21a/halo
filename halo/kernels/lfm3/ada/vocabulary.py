@@ -133,12 +133,13 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *,
         m = end - start
         z = logits[:m]
         product(pack(x[start:end])[0], qa, z)
-        parts = triton.cdiv(v, 1024)
+        stats_c = 4096 if use_nvfp4 and v >= 8192 else 1024
+        parts = triton.cdiv(v, stats_c)
         mx = x.new_empty((m, parts), dtype=torch.float32)
         total = torch.empty_like(mx)
         ids = mx.new_empty(mx.shape, dtype=torch.int32)
         lse = loss.new_empty(m)
-        _stats[(m, parts)](z, mx, total, ids, v, 1024, num_warps=4)
+        _stats[(m, parts)](z, mx, total, ids, v, stats_c, num_warps=8 if stats_c >= 2048 else 4)
         _reduce[(m,)](
             z,
             mx,

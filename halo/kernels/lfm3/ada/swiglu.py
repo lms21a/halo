@@ -298,11 +298,13 @@ class PackedSwiGLU(torch.autograd.Function):
         flat = upstream.reshape(-1, upstream.size(-1))
         if ctx.use_nvfp4:
             flat = flat.contiguous()
-            dy, dyt = nvfp4.pack_mixed(flat, fp.tensor_scale(flat) * 32.0, 65536.0)
+            dy_nv, dyt = nvfp4.pack_both(flat, 65536.0)
+            dp = nvfp4.scaled_product(dy_nv, nvfp4.pack_transposed(down, 64.0), ps[2:3], ps[3:4])
+            del dy_nv
         else:
             dy, dyt = pack(flat, column=True)
-        dp = product(dy, pack(down, row=False, column=True)[1])
-        del dy
+            dp = product(dy, pack(down, row=False, column=True)[1])
+            del dy
         t, n = dp.shape
         if ctx.use_nvfp4:
             grad = nvfp4.buffers(dp, t, 2 * n)

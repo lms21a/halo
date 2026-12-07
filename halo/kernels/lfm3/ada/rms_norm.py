@@ -45,6 +45,48 @@ def _forward(X, W, Y, RSTD, H: tl.constexpr, EPS: tl.constexpr, Q=None):
 
 
 @triton.jit
+def _rows_128(
+    X,
+    W,
+    Y,
+    RSTD,
+    EPS: tl.constexpr,
+    ROWS: tl.constexpr,
+    COMPACT=None,
+    HEADS: tl.constexpr = 1,
+    TOKEN_STRIDE: tl.constexpr = 0,
+):
+    rows = tl.program_id(0) * ROWS + tl.arange(0, ROWS)
+    starts = rows * 128
+    if COMPACT is not None:
+        starts = (rows // HEADS) * TOKEN_STRIDE + (rows % HEADS) * 128
+    lane = tl.arange(0, 32)
+    ix = starts[:, None] + lane[None, :] * 4
+    x0 = tl.load(X + ix).to(tl.float32)
+    x1 = tl.load(X + ix + 1).to(tl.float32)
+    x2 = tl.load(X + ix + 2).to(tl.float32)
+    x3 = tl.load(X + ix + 3).to(tl.float32)
+    total = tl.sum(((x0 * x0 + x1 * x1) + x2 * x2) + x3 * x3, 1)
+    scale = rsqrt(total / 128.0 + EPS)
+    tl.store(RSTD + rows, scale)
+    out_ix = rows[:, None] * 128 + lane[None, :] * 4
+    if COMPACT is not None:
+        tl.store(COMPACT + out_ix, x0.to(tl.bfloat16))
+        tl.store(COMPACT + out_ix + 1, x1.to(tl.bfloat16))
+        tl.store(COMPACT + out_ix + 2, x2.to(tl.bfloat16))
+        tl.store(COMPACT + out_ix + 3, x3.to(tl.bfloat16))
+    w0 = tl.load(W + lane * 4)[None, :].to(tl.float32)
+    w1 = tl.load(W + lane * 4 + 1)[None, :].to(tl.float32)
+    w2 = tl.load(W + lane * 4 + 2)[None, :].to(tl.float32)
+    w3 = tl.load(W + lane * 4 + 3)[None, :].to(tl.float32)
+    s = scale[:, None]
+    tl.store(Y + out_ix, (x0 * s).to(tl.bfloat16).to(tl.float32) * w0)
+    tl.store(Y + out_ix + 1, (x1 * s).to(tl.bfloat16).to(tl.float32) * w1)
+    tl.store(Y + out_ix + 2, (x2 * s).to(tl.bfloat16).to(tl.float32) * w2)
+    tl.store(Y + out_ix + 3, (x3 * s).to(tl.bfloat16).to(tl.float32) * w3)
+
+
+@triton.jit
 def _rows(
     X,
     W,
@@ -163,20 +205,35 @@ class _LFM3RMSNorm(torch.autograd.Function):
             source = x.new_empty(x.shape) if joined else x.contiguous()
             output = torch.empty_like(source)
             rstd = torch.empty(rows, device=x.device, dtype=torch.float32)
-            _rows[(rows // 8,)](
-                x if joined else source,
-                weight,
-                output,
-                rstd,
-                x.shape[-1],
-                eps,
-                8,
-                source if joined else None,
-                x.size(2) if joined else 1,
-                x.stride(1) if joined else 0,
-                num_warps=8,
-                enable_fp_fusion=False,
-            )
+            if x.shape[-1] == 128 and rows % 32 == 0:
+                _rows_128[(rows // 32,)](
+                    x if joined else source,
+                    weight,
+                    output,
+                    rstd,
+                    eps,
+                    32,
+                    source if joined else None,
+                    x.size(2) if joined else 1,
+                    x.stride(1) if joined else 0,
+                    num_warps=4,
+                    enable_fp_fusion=False,
+                )
+            else:
+                _rows[(rows // 8,)](
+                    x if joined else source,
+                    weight,
+                    output,
+                    rstd,
+                    x.shape[-1],
+                    eps,
+                    8,
+                    source if joined else None,
+                    x.size(2) if joined else 1,
+                    x.stride(1) if joined else 0,
+                    num_warps=8,
+                    enable_fp_fusion=False,
+                )
             ctx.save_for_backward(source, weight, rstd)
             return output
         source = x.contiguous()

@@ -149,7 +149,7 @@ def _fused_causal_lm_loss(
     if (multiplier := getattr(model, "_halo_lfm3_loss_chunk_multiplier", None)) is not None:
         kwargs["chunk_mem_const"] = multiplier
     if (tokens := getattr(model, "_halo_nvfp4_vocab_tokens", None)) is not None and model.training:
-        if hidden_states.shape[:2] != (1, tokens):
+        if hidden_states.shape[0] * hidden_states.shape[1] != tokens:
             raise ValueError("Experimental NVFP4 vocabulary loss requires its warmed packed shape")
         ignore = kwargs.get("ignore_index", -100)
         if (

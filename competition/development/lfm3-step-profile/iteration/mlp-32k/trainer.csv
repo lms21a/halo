@@ -1,0 +1,4 @@
+job,index,arm,tokens_s,peak_gib,loss_delta_pct,exact_losses,job_id
+short32,0,control,45131.090243954844,55.34160280227661,0.0,True,6b14b68edccc34da94561c8a
+short32,1,combo,45597.29469695164,55.341604232788086,0.0,True,6b14b68edccc34da94561c8a
+short32,2,control,45155.477520197164,55.341604232788086,0.0,True,6b14b68edccc34da94561c8a

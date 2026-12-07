@@ -615,6 +615,9 @@ MANIFEST: dict[str, TestSpec] = {
     "kernels/test_liger_routed_experts.py": TestSpec(
         nproc=1, markers=("gpu", "core", "1gpu", "moe", "qwen3"), timeout=600
     ),
+    "kernels/test_lfm3_precision.py": TestSpec(
+        nproc=1, markers=("gpu", "full", "1gpu"), launcher="python", timeout=300
+    ),
     "kernels/test_liger_rope_repeated_calls.py": TestSpec(
         nproc=1, markers=("gpu", "core", "1gpu", "qwen3"), timeout=300
     ),
@@ -689,6 +692,7 @@ MANIFEST: dict[str, TestSpec] = {
     "optimizers/test_bf16_optimizer_ep.py": TestSpec(
         nproc=8, markers=("gpu", "full", "8gpu", "ep", "moe", "gptoss"), timeout=1000
     ),
+    "optimizers/test_offloaded_adamw.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
     "optimizers/test_flash_adamw.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
     "optimizers/test_lowp_master_feasibility.py": TestSpec(nproc=1, markers=("gpu", "core", "1gpu"), timeout=600),
     "optimizers/test_muon_parallel.py": TestSpec(
@@ -2570,6 +2574,9 @@ MANIFEST: dict[str, TestSpec] = {
             ),
         ),
         timeout=900,
+    ),
+    "trainers/sft/test_lfm3_sft.py": TestSpec(
+        nproc=1, markers=("gpu", "full", "1gpu"), launcher="python", timeout=600
     ),
     "trainers/sft/test_sft_checkpoint_resume.py": TestSpec(
         nproc=2,

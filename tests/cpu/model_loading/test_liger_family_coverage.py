@@ -303,6 +303,15 @@ def test_a_grouped_gated_norm_is_never_declared():
     assert not [name for name in declared if "Group" in name], f"a grouped gated norm is declared: {declared}"
 
 
+def _check_glu_body(name, forward):
+    if name == "Lfm3MLP":
+        expected = ast.parse("self.w2(F.silu(self.w1(x)) * self.w3(x))", mode="eval").body
+        returns = [node for node in forward.body if isinstance(node, ast.Return)]
+        assert len(returns) == 1 and ast.dump(returns[0].value) == ast.dump(expected)
+    else:
+        assert _self_attributes(forward) == CANONICAL_GLU_ATTRIBUTES, name
+
+
 def test_declared_glu_mlps_are_the_canonical_gated_body(subtests):
     """Inkling's ``global_scale``, the ``swiglu_limit`` clamps and LFM-2's ``w1``/``w3``/``w2`` would be dropped or
     missed by the fused forward."""
@@ -311,22 +320,14 @@ def test_declared_glu_mlps_are_the_canonical_gated_body(subtests):
         with subtests.test(spec.model_types[0]):
             module = importlib.import_module(spec.modeling_module)
             for name in spec.glu_mlp:
-                attributes = _self_attributes(_forward_ast(getattr(module, name)))
-                assert attributes == CANONICAL_GLU_ATTRIBUTES, (
-                    f"{name}.forward touches {sorted(attributes)}, not the canonical "
-                    f"{sorted(CANONICAL_GLU_ATTRIBUTES)} — the fused GLU would compute a different function"
-                )
+                _check_glu_body(name, _forward_ast(getattr(module, name)))
 
 
 @pytest.mark.parametrize("spec", [s for s in REMOTE_SPECS if s.glu_mlp], ids=lambda s: s.model_types[0])
 def test_declared_remote_glu_mlps_are_the_canonical_gated_body(spec):
     for source in _cached_remote_sources(spec):
         for name in spec.glu_mlp:
-            attributes = _self_attributes(_remote_forward_ast(source, name))
-            assert attributes == CANONICAL_GLU_ATTRIBUTES, (
-                f"remote {name}.forward touches {sorted(attributes)}, not the canonical "
-                f"{sorted(CANONICAL_GLU_ATTRIBUTES)} — the fused GLU would compute a different function"
-            )
+            _check_glu_body(name, _remote_forward_ast(source, name))
 
 
 def test_the_glu_check_rejects_a_scaled_or_clamped_body():
@@ -483,9 +484,8 @@ print("FAILURES:" + "|".join(failures))
 
 
 @pytest.mark.parametrize("spec", [s for s in NATIVE_SPECS if s.rope], ids=lambda s: s.model_types[0])
-def test_rope_is_only_declared_where_the_rotary_is_ligers(spec):
-    """Liger's rotary rotates the full head_dim; partial, GPT-J interleaved and per-layer-type rotaries compute a
-    different function."""
+def test_declared_rotaries_take_query_key_and_full_width_tables(spec):
+    """A sliced or interleaved rotary needs a different kernel. LFM3 encodes its identity tail in the tables."""
     family_rope = importlib.import_module(spec.modeling_module).apply_rotary_pos_emb
     source = inspect.getsource(family_rope)
     assert "rotary_dim" not in source, f"{spec.model_types[0]} gained a partial rotary; rope must go back off"

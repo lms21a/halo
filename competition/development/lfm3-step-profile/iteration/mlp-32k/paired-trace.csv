@@ -1,0 +1,9 @@
+operation,incumbent_ms,candidate_ms,delta_ms
+Gate/up projection and SwiGLU,64.495415,61.718137,-2.777278
+SwiGLU derivatives and packing,33.182363,28.215674,-4.966689
+Gate/up weight gradients,32.948216,32.968928,0.020712
+Gradient into gated activation,32.00252,31.999361,-0.003159
+Down projection,29.909975,29.804316,-0.105659
+Gradient into MLP input,29.300375,29.284251,-0.016124
+Down weight gradient,16.729039,16.6924,-0.036639
+"Other scaling, packing, copies",16.996523,16.874161,-0.122362

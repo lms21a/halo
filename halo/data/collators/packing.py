@@ -47,6 +47,8 @@ def flatten_packed_batch(batch: dict[str, Any], real_lengths: list[int]) -> dict
     Each pad would be its own length-1 segment (a final partial pack contributes tens of thousands), and dropping them
     changes no trained value."""
     rows, cols = batch["input_ids"].shape
+    if rows == 1 and real_lengths[0] == cols:
+        return batch
     keep = torch.cat([torch.arange(n, dtype=torch.long) + i * cols for i, n in enumerate(real_lengths)])
     # ndim == 2 exactly: the gather indexes with token strides, so [B, L, X] would be misindexed.
     return {

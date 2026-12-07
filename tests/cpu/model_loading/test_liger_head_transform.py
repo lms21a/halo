@@ -40,6 +40,37 @@ def _torch_fused_loss(hidden_states, lm_head_weight, labels, hidden_size, shift_
     return ForCausalLMLoss(logits, labels, vocab_size=logits.shape[-1], shift_labels=shift_labels, **kwargs)
 
 
+def test_lfm3_chunk_multiplier_only_reaches_the_configured_loss(monkeypatch):
+    class Lfm3ForCausalLM(torch.nn.Module):
+        forward = cross_entropy.build_lce_forward()
+
+        def __init__(self):
+            super().__init__()
+            self.lm_head = torch.nn.Linear(8, 16, bias=False)
+
+    calls = []
+    hidden = torch.zeros(1, 2, 8)
+    labels = torch.zeros(1, 2, dtype=torch.long)
+
+    def record(**kwargs):
+        calls.append(kwargs.get("chunk_mem_const"))
+        return hidden.sum()
+
+    model = Lfm3ForCausalLM()
+    monkeypatch.setattr(cross_entropy, "LigerForCausalLMLoss", record)
+    with pytest.raises(ValueError, match="positive integer"):
+        cross_entropy.configure_lfm3_loss_chunks(model, 0)
+    cross_entropy.configure_lfm3_loss_chunks(model, 8)
+    for instance in (model, Lfm3ForCausalLM()):
+        cross_entropy._fused_causal_lm_loss(instance, HeadTransform(), hidden, labels, None, {})
+    assert calls == [8, None]
+    with pytest.raises(ValueError, match="fused_linear_cross_entropy enabled"):
+        cross_entropy.configure_lfm3_loss_chunks(torch.nn.Linear(8, 16), 8)
+    monkeypatch.setattr(cross_entropy.functional, "liger_fused_linear_cross_entropy", lambda: None)
+    with pytest.raises(ValueError, match="supporting chunk_mem_const"):
+        cross_entropy.configure_lfm3_loss_chunks(model, 8)
+
+
 def _tiny_fused_model(family: str, monkeypatch, **overrides):
     config_cls, model_cls, tiny = FAMILIES[family]
     torch.manual_seed(0)

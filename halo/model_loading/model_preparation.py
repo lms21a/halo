@@ -128,6 +128,16 @@ def resolve_build_config(
     # Before the config fetch, which can already import a remote modeling file.
     apply_remote_code_compat_shims()
     config = AutoConfig.from_pretrained(model_name_or_path, revision=revision, trust_remote_code=trust_remote_code)
+    if (
+        type(config).__module__ == "transformers.models.lfm3.configuration_lfm3"
+        and _auto_map_class_name(getattr(config, "auto_map", None) or {}, "AutoModelForCausalLM") == "Lfm3ForCausalLM"
+    ):
+        full_rope = config.rope_parameters.get("full_attention", {})
+        if full_rope.get("rope_type") == "default" and full_rope.get("partial_rotary_factor", 1.0) != 1.0:
+            raise ValueError(
+                "This LFM3 checkpoint uses partial default RoPE on full-attention layers. The native Lfm3Config "
+                "rotates the full head with that setting. Load its pinned revision with trust_remote_code: true."
+            )
     drop_toolkit_stamps(config)
     return config
 

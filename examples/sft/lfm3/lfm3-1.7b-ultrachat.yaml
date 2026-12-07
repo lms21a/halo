@@ -1,0 +1,29 @@
+model_name_or_path: LiquidAI/LFM3-1.7B
+model_revision: 1da06bec6a819da10b54c67e5c90972b46d81871
+trust_remote_code: true
+attn_implementation: sdpa
+
+use_liger_kernel: true
+liger_kernel_config:
+  rms_norm: false
+  cross_entropy: false
+
+dataset:
+  - HuggingFaceH4/ultrachat_200k@train_sft
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+train_on_completions_only: true
+packing: false
+padding_free: false
+max_length: 2048
+
+bf16: true
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: false
+learning_rate: 2.0e-5
+num_train_epochs: 1
+logging_steps: 1
+report_to: none
+save_total_limit: 1
+output_dir: /tmp/halo-lfm3-sft

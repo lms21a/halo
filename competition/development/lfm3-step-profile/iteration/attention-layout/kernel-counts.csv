@@ -1,0 +1,19 @@
+tokens,arm,operation,calls,summed_kernel_ms
+8192,incumbent,all kernels,2630,193.385119
+8192,incumbent,full hidden shape addition under autograd,81,2.839391
+8192,incumbent,fused RMSNorm backward with skip,0,0.0
+8192,candidate,all kernels,2472,188.55007500000002
+8192,candidate,full hidden shape addition under autograd,0,0.0
+8192,candidate,fused RMSNorm backward with skip,48,4.299234
+16384,incumbent,all kernels,2650,361.769715
+16384,incumbent,full hidden shape addition under autograd,81,8.231409
+16384,incumbent,fused RMSNorm backward with skip,0,0.0
+16384,candidate,all kernels,2492,356.85838
+16384,candidate,full hidden shape addition under autograd,0,0.0
+16384,candidate,fused RMSNorm backward with skip,48,8.729169
+32768,incumbent,all kernels,2687,707.179122
+32768,incumbent,full hidden shape addition under autograd,81,21.748998
+32768,incumbent,fused RMSNorm backward with skip,0,0.0
+32768,candidate,all kernels,2540,693.4688249999999
+32768,candidate,full hidden shape addition under autograd,0,0.0
+32768,candidate,fused RMSNorm backward with skip,48,17.090673

@@ -2,7 +2,10 @@
 """Distributed SFT (text or VLM): the model class follows the checkpoint, the data path the run."""
 
 import logging
+import queue
+import threading
 
+import torch
 from trl import SFTConfig
 
 from halo.callbacks.generate_examples import GenerateExamplesCallback
@@ -62,7 +65,14 @@ from halo.entrypoints.script import (
     run_trainer,
     with_distributed_teardown,
 )
+from halo.kernels.lfm3.ada.rms_norm import install_packed_rms_norm
+from halo.kernels.lfm3.attention_checkpoint import install_attention_checkpoint
+from halo.kernels.lfm3.mlp_precision import configure_lfm3_matmul_workspace, install_mlp_precision
+from halo.kernels.lfm3.packed_attention import install_joined_attention
+from halo.kernels.lfm3.residual_norm import install_residual_norm
+from halo.kernels.lfm3.short_conv import install_short_conv
 from halo.model_loading.dtype import resolve_quantization_config, resolve_training_dtype
+from halo.model_loading.liger.cross_entropy import configure_lfm3_loss_chunks, warm_packed_vocabulary
 from halo.model_loading.parallel.loader import resolve_policy_attn_implementation
 from halo.model_loading.parallel.model_source import probe_checkpoint
 from halo.model_loading.parallel.peft_setup import configure_adapter_training
@@ -291,11 +301,121 @@ def _prepare_vlm_data(
     return ds["train"], ds["test"], None, collator
 
 
+class _PrefetchDataLoader:
+    """Overlap single-process CPU collation with GPU compute via a one-batch background queue."""
+
+    def __init__(self, loader):
+        self._loader = loader
+
+    def __len__(self):
+        return len(self._loader)
+
+    def __getattr__(self, name):
+        return getattr(self._loader, name)
+
+    def __iter__(self):
+        sentinel = object()
+        items: queue.Queue = queue.Queue(maxsize=1)
+        stop = threading.Event()
+
+        def produce():
+            try:
+                for batch in self._loader:
+                    if stop.is_set():
+                        break
+                    items.put(batch)
+            except BaseException as exc:
+                items.put(exc)
+            finally:
+                items.put(sentinel)
+
+        worker = threading.Thread(target=produce, daemon=True)
+        worker.start()
+        try:
+            while True:
+                item = items.get()
+                if item is sentinel:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            stop.set()
+            while not items.empty():
+                items.get_nowait()
+            worker.join(timeout=1.0)
+
+
+def _install_fused_adamw_grad_clip(trainer) -> None:
+    """Fold max_grad_norm scaling into PyTorch fused AdamW's grad_scale to skip the _foreach_mul_ pass."""
+    original_create = trainer.create_optimizer
+
+    def create_optimizer():
+        opt = original_create()
+        raw_opt = getattr(opt, "optimizer", opt)
+        if (
+            not isinstance(raw_opt, torch.optim.AdamW)
+            or not raw_opt.defaults.get("fused", False)
+            or trainer.accelerator.scaler is not None
+        ):
+            return opt
+        orig_clip = trainer.accelerator.clip_grad_norm_
+        pending = {"scale": None, "found_inf": None}
+
+        def deferred_clip_grad_norm_(parameters, max_norm, norm_type=2):
+            if norm_type != 2 or not (max_norm and 0 < max_norm < float("inf")):
+                return orig_clip(parameters, max_norm, norm_type=norm_type)
+            params = list(parameters.parameters()) if hasattr(parameters, "parameters") else list(parameters)
+            grads = [p.grad for p in params if p.grad is not None]
+            if not grads:
+                return torch.tensor(0.0, device=trainer.args.device)
+            norms = torch._foreach_norm(grads, dtype=torch.float32)
+            total_norm = torch.linalg.vector_norm(torch.stack(norms))
+            clip_coef = torch.clamp(float(max_norm) / (total_norm + 1e-6), max=1.0)
+            pending["scale"] = (1.0 / clip_coef).to(torch.float32)
+            pending["found_inf"] = (~torch.isfinite(total_norm)).to(torch.float32)
+            return total_norm
+
+        def pre_hook(optimizer, _args, _kwargs):
+            if pending["scale"] is not None:
+                optimizer.grad_scale = pending["scale"]
+                optimizer.found_inf = pending["found_inf"]
+
+        def post_hook(optimizer, _args, _kwargs):
+            optimizer.grad_scale = None
+            optimizer.found_inf = None
+            pending["scale"] = None
+            pending["found_inf"] = None
+
+        trainer.accelerator.clip_grad_norm_ = deferred_clip_grad_norm_
+        raw_opt.register_step_pre_hook(pre_hook)
+        raw_opt.register_step_post_hook(post_hook)
+        return opt
+
+    trainer.create_optimizer = create_optimizer
+
+
+def _install_cpu_batch_prefetch(trainer) -> None:
+    """Wrap the CPU base dataloader in a 1-batch prefetcher when dataloader_num_workers is zero."""
+    original = trainer.get_train_dataloader
+
+    def get_train_dataloader():
+        loader = original()
+        if hasattr(loader, "base_dataloader"):
+            loader.base_dataloader = _PrefetchDataLoader(loader.base_dataloader)
+            return loader
+        return _PrefetchDataLoader(loader)
+
+    trainer.get_train_dataloader = get_train_dataloader
+
+
 def main():
     args, sft_config, model_config, dist_args = parse_script_args(
         SFTScriptArguments, SFTConfig, ModelArguments, ParallelismArguments
     )
 
+    if args.lfm3_precision == "nvfp4-backward" and not sft_config.full_determinism:
+        configure_lfm3_matmul_workspace()
     reject_unsupported_sft_data_options(sft_config, dist_args)
     token_run = args.token_sources is not None
     if token_run:
@@ -440,6 +560,45 @@ def main():
     if is_vlm:
         mark_processor_rendered_rows(policy.tokenizer)
     tokenizer = apply_max_length(sft_config, args, model, policy.tokenizer)
+    if args.lfm3_loss_chunk_multiplier is not None:
+        configure_lfm3_loss_chunks(model, args.lfm3_loss_chunk_multiplier)
+    if (
+        args.lfm3_precision is not None
+        or args.lfm3_gated_conv
+        or args.lfm3_checkpoint_attention
+        or args.lfm3_fused_rms_norm
+    ):
+        if parallelism_config.world_size != 1 or model_config.use_peft or not _packs_rows(sft_config, metadata):
+            raise ValueError("LFM3 learner options require full-parameter SFT with fixed-size packed rows on one GPU")
+        if sft_config.gradient_checkpointing or args.gradient_checkpointing_plan != "off":
+            raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
+        tokens = sft_config.max_length * sft_config.per_device_train_batch_size
+        if args.lfm3_precision == "nvfp4-backward" and (
+            not (8192 <= tokens <= 32768)
+            or tokens % 128
+            or args.lfm3_loss_chunk_multiplier is None
+        ):
+            raise ValueError("nvfp4-backward requires 8K to 32K aligned tokens and fused LFM3 loss")
+        if args.lfm3_fused_rms_norm:
+            install_packed_rms_norm(model, tokens, fused_rows=args.lfm3_precision == "nvfp4-backward")
+            if args.lfm3_precision == "nvfp4-backward" and torch.__version__.startswith("2.11."):
+                install_joined_attention(model, tokens, deterministic=sft_config.full_determinism)
+                install_residual_norm(model, tokens)
+        if args.lfm3_gated_conv:
+            install_short_conv(model, tokens, checkpoint_layers=args.lfm3_checkpoint_conv_layers)
+        if args.lfm3_checkpoint_attention:
+            install_attention_checkpoint(model)
+        if args.lfm3_precision is not None:
+            install_mlp_precision(
+                model,
+                args.lfm3_precision,
+                tokens,
+                retain_layers=args.lfm3_retain_mlp_layers,
+                fused_gate_up=args.lfm3_fused_gate_up,
+            )
+            if args.lfm3_precision == "nvfp4-backward":
+                warm_packed_vocabulary(model, tokens)
+            logger.info("Installed LFM3 learner precision mode %s", args.lfm3_precision)
     processing_class = install_resolved_tokenizer(policy.processing_class, tokenizer)
     apply_text_path_padding_side(tokenizer, is_vlm)
 
@@ -534,6 +693,14 @@ def main():
         callbacks=callbacks,
         **distributed_trainer_kwargs(args, parallelism_config, dataset_presharded=dataset_presharded),
     )
+    if (
+        parallelism_config.world_size == 1
+        and sft_config.dataloader_num_workers == 0
+        and args.lfm3_precision == "nvfp4-backward"
+    ):
+        _install_cpu_batch_prefetch(trainer)
+    if parallelism_config.world_size == 1 and args.lfm3_precision == "nvfp4-backward":
+        _install_fused_adamw_grad_clip(trainer)
     run_trainer(trainer, context, method_name="SFT", extra_start_log=[f"modality: {'vlm' if is_vlm else 'text'}"])
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import sys
 from collections.abc import Callable
 from types import MethodType, ModuleType
 
@@ -11,11 +12,15 @@ import torch.nn as nn
 from fla.modules import FusedRMSNormGated
 from liger_kernel.transformers import LigerRMSNorm
 from liger_kernel.transformers.rope import liger_rotary_pos_emb
+from transformers.utils.generic import can_return_tuple
 
+from halo.kernels.bf16_swiglu import bf16_swiglu
 from halo.kernels.fused_glu import resolve_fused_glu_mul
-from halo.model_loading.liger.cross_entropy import build_lce_forward
+from halo.kernels.lfm3_rope import patch_lfm3_rotary, warm_lfm3_rotary
+from halo.model_loading.liger.cross_entropy import build_lce_forward, warm_lfm3_head_loss
 from halo.model_loading.liger.family_specs import LigerFamilySpec
 from halo.models.gradient_checkpointing import patch_layer_forward
+from halo.models.kernel_warmups import register_kernel_warmup
 
 # Marks a class a role swap produced, so a second application (TRL re-applies after the load) is a no-op
 # instead of stacking subclasses.
@@ -169,9 +174,56 @@ def _fused_glu_forward(self, x: torch.Tensor) -> torch.Tensor:
     return self.down_proj(getattr(self, _GLU_MUL_ATTR)(self.gate_proj(x), self.up_proj(x)))
 
 
+def _lfm3_glu_forward(self, x: torch.Tensor) -> torch.Tensor:
+    return self.w2(bf16_swiglu(self.w1(x), self.w3(x)))
+
+
+def warm_lfm3_attention(model: nn.Module) -> None:
+    shapes = set()
+    for layer in model.modules():
+        if type(layer).__name__ != "Lfm3Attention":
+            continue
+        module = sys.modules[type(layer).__module__]
+        rotary = getattr(module, "apply_rotary_pos_emb", None)
+        upcast = getattr(rotary, "_halo_rotary_upcast", None)
+        if upcast is not None and layer.q_proj.weight.is_cuda:
+            width = layer.head_dim
+            shapes.add(
+                (
+                    layer.q_proj.weight.device,
+                    layer.q_proj.out_features // width,
+                    layer.k_proj.out_features // width,
+                    width,
+                    upcast,
+                )
+            )
+    for device, q_heads, k_heads, width, upcast in shapes:
+        warm_lfm3_rotary(device, q_heads, k_heads, width, upcast=upcast)
+
+
+def warm_lfm3_swiglu(model: nn.Module) -> None:
+    devices = {
+        module.w1.weight.device
+        for module in model.modules()
+        if getattr(module, _GLU_MUL_ATTR, None) is bf16_swiglu and module.w1.weight.is_cuda
+    }
+    for device in devices:
+        gate = torch.zeros(512, device=device, dtype=torch.bfloat16, requires_grad=True)
+        up = torch.zeros_like(gate, requires_grad=True)
+        torch.autograd.grad(bf16_swiglu(gate, up), (gate, up), torch.ones_like(gate))
+
+
 def _fused_glu_mlp_class(original: type) -> type:
     """``original`` with the toolkit's fused GLU kernel, chosen by probing the instance's ``act_fn``; an activation the
     kernels do not compute falls back to the family's own forward."""
+    if original.__name__ == "Lfm3MLP":
+        register_kernel_warmup(warm_lfm3_swiglu)
+
+        class _Lfm3MLP(original):
+            _halo_glu_mul = staticmethod(bf16_swiglu)
+            forward = _lfm3_glu_forward
+
+        return _rebrand(_Lfm3MLP, original, "glu_mlp")
 
     class _FusedGluMLP(original):
         def __init__(self, *args, **kwargs):
@@ -184,6 +236,14 @@ def _fused_glu_mlp_class(original: type) -> type:
             return _fused_glu_forward(self, x)
 
     return _rebrand(_FusedGluMLP, original, "glu_mlp")
+
+
+def _family_lce_forward(spec):
+    forward = build_lce_forward(spec.router_aux_loss_in_head, spec.fp32_logits)
+    if spec.model_types == ("lfm3",):
+        register_kernel_warmup(warm_lfm3_head_loss)
+        return can_return_tuple(forward)
+    return forward
 
 
 def apply_fused_modules(module: ModuleType, spec: LigerFamilySpec, flags: dict) -> list[str]:
@@ -208,13 +268,16 @@ def apply_fused_modules(module: ModuleType, spec: LigerFamilySpec, flags: dict) 
                 setattr(module, name, _fused_glu_mlp_class(original))
         patched.append(f"GLU({', '.join(spec.glu_mlp)})")
 
-    # Only where the spec declares the rotary is Liger's; under delegation the role is upstream's.
     if flags.get("rope") and spec.rope:
-        module.apply_rotary_pos_emb = liger_rotary_pos_emb
+        if spec.model_types == ("lfm3",):
+            patch_lfm3_rotary(module, upcast=module.__name__ != spec.modeling_module)
+            register_kernel_warmup(warm_lfm3_attention)
+        else:
+            module.apply_rotary_pos_emb = liger_rotary_pos_emb
         patched.append("RoPE")
 
     if flags.get("fused_linear_cross_entropy") and spec.causal_lm:
-        lce_forward = build_lce_forward(spec.router_aux_loss_in_head, spec.fp32_logits)
+        lce_forward = _family_lce_forward(spec)
         for name in spec.causal_lm:
             patch_layer_forward(_named_class(module, name, spec), lce_forward)
         patched.append(f"FusedLinearCrossEntropy({', '.join(spec.causal_lm)})")
@@ -254,6 +317,11 @@ def apply_fused_modules_to_model(model, spec: LigerFamilySpec, flags: dict) -> N
             # bound a forward over it; re-binding puts the toolkit's patch last.
             if getattr(type(module), _PATCHED_MARKER, None) == "glu_mlp" and "forward" not in module.__dict__:
                 continue
+            if type(module).__name__ == "Lfm3MLP":
+                register_kernel_warmup(warm_lfm3_swiglu)
+                setattr(module, _GLU_MUL_ATTR, bf16_swiglu)
+                _bind_forward(module, _lfm3_glu_forward)
+                continue
             fused_mul = getattr(module, _GLU_MUL_ATTR, None) or resolve_fused_glu_mul(getattr(module, "act_fn", None))
             if fused_mul is not None:
                 setattr(module, _GLU_MUL_ATTR, fused_mul)
@@ -261,4 +329,4 @@ def apply_fused_modules_to_model(model, spec: LigerFamilySpec, flags: dict) -> N
     if flags.get("fused_linear_cross_entropy") and type(model).__name__ in spec.causal_lm:
         # A bound method, not `_bind_forward`: the closure cannot be pickled by reference anyway, and
         # `_liger_fused_head_installed` detects the head by the function's module, which a partial hides.
-        model.forward = MethodType(build_lce_forward(spec.router_aux_loss_in_head, spec.fp32_logits), model)
+        model.forward = MethodType(_family_lce_forward(spec), model)

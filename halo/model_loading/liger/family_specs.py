@@ -38,7 +38,7 @@ class LigerFamilySpec:
     # under the same `rms_norm` flag. A grouped gated norm is a different function and must not be listed.
     gated_rms_norm: tuple[str, ...] = ()
     # MLP classes whose forward is exactly `down(act(gate(x)) * up(x))` over `gate_proj`/`up_proj`/
-    # `down_proj`. A clamped, scaled or differently-named GLU must not be listed.
+    # `down_proj`. LFM3's adapter calls w1/w3/w2 and preserves its intermediate BF16 rounding.
     glu_mlp: tuple[str, ...] = ()
     # `*ForCausalLM` classes whose forward the generic fused loss reproduces exactly.
     causal_lm: tuple[str, ...] = ()
@@ -47,8 +47,7 @@ class LigerFamilySpec:
     # The head adds the router aux loss after the projection the fused loss replaces, so the fused forward refuses
     # `output_router_logits`; a head that only forwards the flag passes it through.
     router_aux_loss_in_head: bool = False
-    # Whether Liger's generic rotary computes this family's `apply_rotary_pos_emb`. False for every
-    # partial, interleaved, mrope, YARN or per-layer-type rotary.
+    # Whether the toolkit serves this rotary. LFM3 encodes its partial rotation in full-width cos/sin tables.
     rope: bool = False
     # True mirrors Liger's own loss default (FLCE on, CE off), for a vocab whose logits plane binds memory.
     flce_default: bool = False
@@ -318,6 +317,16 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         rms_norm=("Lfm2MoeRMSNorm",),
         causal_lm=("Lfm2MoeForCausalLM",),
         rope=True,
+    ),
+    LigerFamilySpec(
+        model_types=("lfm3",),
+        modeling_module="transformers.models.lfm3.modeling_lfm3",
+        rms_norm=("Lfm3RMSNorm",),
+        rms_norm_kernel="native",
+        glu_mlp=("Lfm3MLP",),
+        causal_lm=("Lfm3ForCausalLM",),
+        rope=True,
+        remote_classes=("Lfm3RMSNorm", "Lfm3ForCausalLM", "Lfm3MLP"),
     ),
     # Cohere 2, dense and MoE. `Cohere2LayerNorm` (mean-subtracting, no bias parameter) fits neither LigerRMSNorm nor,
     # without a materialized bias, LigerLayerNorm; the MoE family builds it when `rms_norm_eps` is null and a

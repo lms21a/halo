@@ -327,6 +327,32 @@ class SFTScriptArguments(
 ):
     PROJECT_NAME: ClassVar[str] = "sft-tuning"
 
+    lfm3_loss_chunk_multiplier: int | None = field(
+        default=None, metadata={"help": "Liger transient-logits budget multiplier for the LFM3 fused loss."}
+    )
+    lfm3_fused_gate_up: bool = field(
+        default=False, metadata={"help": "Fuse the compact or NVFP4-backward LFM3 gate and up projections."}
+    )
+    lfm3_fused_rms_norm: bool = field(
+        default=False, metadata={"help": "Fuse RMSNorm in fixed-size packed LFM3 training on SM120."}
+    )
+    lfm3_gated_conv: bool = field(
+        default=False, metadata={"help": "Fuse packed LFM3 width-seven training convolutions."}
+    )
+    lfm3_checkpoint_conv_layers: int = field(
+        default=0, metadata={"help": "Number of gated LFM3 convolutions recomputed during backward."}
+    )
+    lfm3_checkpoint_attention: bool = field(
+        default=False, metadata={"help": "Recompute LFM3 attention during backward."}
+    )
+    lfm3_retain_mlp_layers: int | None = field(
+        default=None, metadata={"help": "Number of compact LFM3 MLPs that save their gates for backward."}
+    )
+    lfm3_precision: str | None = field(
+        default=None,
+        metadata={"help": "Experimental SimplePT learner precision mode for fixed-size LFM3 packs on one GPU."},
+    )
+
     # SFT does not generate during eval by default (the preference/GRPO trainers do).
     generate_eval_examples: bool = field(default=False, metadata={"help": "Generate text examples during evaluation."})
     train_on_last_assistant_only: bool = field(
@@ -339,6 +365,14 @@ class SFTScriptArguments(
 
     def _validate_fields(self) -> None:
         super()._validate_fields()
+        if self.lfm3_checkpoint_conv_layers < 0 or (self.lfm3_checkpoint_conv_layers and not self.lfm3_gated_conv):
+            raise ValueError(
+                "lfm3_checkpoint_conv_layers requires a nonnegative count and lfm3_gated_conv for recomputation"
+            )
+        if self.lfm3_fused_gate_up and self.lfm3_precision not in ("compact-fp8", "compact-block", "nvfp4-backward"):
+            raise ValueError("lfm3_fused_gate_up requires compact-fp8, compact-block or nvfp4-backward")
+        if self.lfm3_retain_mlp_layers is not None and self.lfm3_precision not in ("compact-fp8", "compact-block"):
+            raise ValueError("lfm3_retain_mlp_layers requires compact-fp8 or compact-block")
         if self.token_sources is None:
             return
         if self.train_on_completions_only:

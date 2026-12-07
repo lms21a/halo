@@ -1,0 +1,26 @@
+phase,kernel,input_shapes,calls,total_ms,fraction_pct
+forward,_paired_projections,,24,64.589411,25.18135340228957
+backward,_derivatives,,24,33.203842,12.945120055604553
+backward,nvjet_sm120_ootst_mma_256x128x128_3_64x64x128_tmaAB_alignCD4_bx_vec16_ue4m3_TNNN,"[[15360, 16384], [16384, 2048]]",24,33.173731,12.933380736100673
+backward,nvjet_sm120_qqtst_mma_256x128x128_2_64x64x128_tmaAB_alignCD4_bz_TNNN,"[[32768, 2048], [2048, 7680]]",24,32.218789,12.561079276644895
+forward,nvjet_sm120_qqtst_mma_256x128x128_2_64x64x128_tmaAB_alignCD4_bz_TNNN,"[[32768, 7680], [7680, 2048]]",24,29.935395,11.670856709501997
+backward,nvjet_sm120_ootst_mma_256x128x128_3_64x64x128_tmaAB_alignCD4_bx_vec16_ue4m3_TNNN,"[[32768, 7680], [7680, 2048]]",24,29.518467,11.50830976645417
+backward,cutlass3x_sm120_bstensorop_s16864gemm_block_scaled_ue4m3xe2m1_ue4m3xe2m1_f32_bf16_bf16_128x128x256_1x1x1_0_tnn_align32_o_vs16_bias_bf16_relu_stream_k,"[[2048, 16384], [16384, 7680]]",24,16.880652,6.581228363780347
+forward,_absolute_maximum,,96,4.170943,1.6261177811918097
+backward,_absolute_maximum,,48,3.655385,1.4251181436912044
+forward,_mixed,,24,3.0587500000000003,1.1925091671644634
+backward,_mixed,,24,2.847454,1.1101315890736803
+backward,_transpose_pair,,24,1.53043,0.5966658944678414
+forward,_convert,,72,0.603778,0.2353938046366082
+backward,_convert,,24,0.235229,0.09170829223798269
+forward,_scale_from_maxima,,96,0.232929,0.09081159552053984
+forward,"void at::native::vectorized_elementwise_kernel<4, at::native::AUnaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 2ul>)",,72,0.163937,0.06391381294235901
+backward,_scale_from_maxima,,48,0.108166,0.04217047701692238
+backward,"void at::native::vectorized_elementwise_kernel<4, at::native::AUnaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 2ul> >(int, at::native::AUnaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 2ul>)",,48,0.084577,0.032973877509201076
+backward,Memcpy DtoD (Device -> Device),"[[32768, 7680], [7680, 2048]]",24,0.045438,0.017714828455290193
+backward,Memcpy DtoD (Device -> Device),"[[15360, 16384], [16384, 2048]]",24,0.042911,0.016729631670517133
+backward,"void at::native::unrolled_elementwise_kernel<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)","[[15360, 16384], [16384, 2048]]",24,0.042112,0.016418127028240255
+backward,"void at::native::unrolled_elementwise_kernel<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)","[[32768, 7680], [7680, 2048]]",24,0.040448,0.015769386446577265
+backward,Memcpy DtoD (Device -> Device),"[[2048, 16384], [16384, 7680]]",24,0.039999,0.015594335652606903
+backward,"void at::native::unrolled_elementwise_kernel<at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, 4, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast>(int, at::native::BinaryFunctor<float, float, float, at::native::binary_internal::MulFunctor<float> >, std::array<char*, 3ul>, TrivialOffsetCalculator<2, unsigned int>, TrivialOffsetCalculator<1, unsigned int>, at::native::memory::LoadWithoutCast, at::native::memory::StoreWithoutCast)","[[2048, 16384], [16384, 7680]]",24,0.039839,0.015531956750523924
+backward,Memset (Device),"[[2048, 16384], [16384, 7680]]",24,0.034368,0.013398988167424039

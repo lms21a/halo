@@ -831,6 +831,36 @@
   },
   {
    "model_types": [
+    "lfm3"
+   ],
+   "modeling_module": "transformers.models.lfm3.modeling_lfm3",
+   "rms_norm": [
+    "Lfm3RMSNorm"
+   ],
+   "rms_norm_casting_mode": "llama",
+   "rms_norm_offset": 0.0,
+   "rms_norm_kernel": "native",
+   "gated_rms_norm": [],
+   "glu_mlp": [
+    "Lfm3MLP"
+   ],
+   "causal_lm": [
+    "Lfm3ForCausalLM"
+   ],
+   "fp32_logits": false,
+   "router_aux_loss_in_head": false,
+   "rope": true,
+   "flce_default": false,
+   "remote_classes": [
+    "Lfm3RMSNorm",
+    "Lfm3ForCausalLM",
+    "Lfm3MLP"
+   ],
+   "delegates_to_upstream": false,
+   "upstream_off": []
+  },
+  {
+   "model_types": [
     "cohere2"
    ],
    "modeling_module": "transformers.models.cohere2.modeling_cohere2",
@@ -990,7 +1020,8 @@
  },
  "optimizer builders": {
   "muon": "muon_optimizer_from_args",
-  "flash_adamw": "flash_adamw_optimizer_from_args"
+  "flash_adamw": "flash_adamw_optimizer_from_args",
+  "offloaded_adamw": "offloaded_adamw_optimizer_from_args"
  },
  "environments": [
   "react_math",

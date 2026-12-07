@@ -4,17 +4,19 @@ toolkit causal-LM spec installs, and the fused head loss a caller scoring hidden
 from __future__ import annotations
 
 import functools
+import inspect
 from collections.abc import Callable
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from liger_kernel.transformers import LigerCrossEntropyLoss
+from liger_kernel.transformers import LigerCrossEntropyLoss, functional
 from liger_kernel.transformers.functional import liger_fused_linear_cross_entropy
 from liger_kernel.transformers.model.loss_utils import LigerForCausalLMLoss, unpack_cross_entropy_result
 from liger_kernel.transformers.model.output_classes import LigerMoeCausalLMOutputWithPast
 from transformers.loss import loss_utils
 
+from halo.kernels.lfm3.ada.vocabulary import VocabularyLoss
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX, chunked_token_sum, cross_entropy_sum, logit_chunk_rows
 from halo.models.head_transform import HeadTransform, resolve_head_transform, resolve_head_transform_spec
 from halo.models.introspection.config_access import get_config_field
@@ -144,6 +146,39 @@ def _fused_causal_lm_loss(
     fused_hidden_states = transform.scale_hidden(hidden_states)
     if transform.logit_scale is not None:
         fused_hidden_states = fused_hidden_states * transform.logit_scale
+    if (multiplier := getattr(model, "_halo_lfm3_loss_chunk_multiplier", None)) is not None:
+        kwargs["chunk_mem_const"] = multiplier
+    if (tokens := getattr(model, "_halo_nvfp4_vocab_tokens", None)) is not None and model.training:
+        if hidden_states.shape[0] * hidden_states.shape[1] != tokens:
+            raise ValueError("Experimental NVFP4 vocabulary loss requires its warmed packed shape")
+        ignore = kwargs.get("ignore_index", -100)
+        if (
+            ignore != -100
+            or kwargs.get("final_logit_softcapping") is not None
+            or kwargs.get("softcap") is not None
+            or kwargs.get("ce_weight") is not None
+            or kwargs.get("bias") is not None
+            or kwargs.get("label_smoothing", 0.0)
+            or kwargs.get("lse_square_scale", 0.0)
+            or kwargs.get("use_token_scaling", False)
+            or kwargs.get("return_z_loss", False)
+            or kwargs.get("accum_dtype") is not None
+            or kwargs.get("reduction", "mean") != "mean"
+        ):
+            raise ValueError("The experimental packed vocabulary loss requires the release loss parameters")
+        targets = shift_labels if shift_labels is not None else F.pad(labels, (0, 1), value=ignore)[..., 1:]
+        targets = targets.reshape(-1).to(fused_hidden_states.device)
+        loss, accuracy = VocabularyLoss.apply(
+            fused_hidden_states.reshape(-1, fused_hidden_states.size(-1)),
+            model.lm_head.weight,
+            targets,
+            False,
+            None,
+            True,
+        )
+        if (denominator := kwargs.get("num_items_in_batch")) is not None:
+            loss = loss * (targets.ne(ignore).sum() / denominator)
+        return loss, accuracy if kwargs.get("return_token_accuracy", False) else None
     result = LigerForCausalLMLoss(
         hidden_states=fused_hidden_states,
         lm_head_weight=model.lm_head.weight,
@@ -155,6 +190,55 @@ def _fused_causal_lm_loss(
     )
     loss, _, token_accuracy, _ = unpack_cross_entropy_result(result)
     return loss, token_accuracy
+
+
+def configure_lfm3_loss_chunks(model: nn.Module, multiplier: int) -> None:
+    """Select the Liger chunk budget on this model's fused loss."""
+    if type(model).__name__ != "Lfm3ForCausalLM" or model.forward.__module__ != __name__:
+        raise ValueError("lfm3_loss_chunk_multiplier requires LFM3 with fused_linear_cross_entropy enabled")
+    if type(multiplier) is not int or multiplier < 1:
+        raise ValueError("lfm3_loss_chunk_multiplier must be a positive integer")
+    if "chunk_mem_const" not in inspect.signature(
+        functional.liger_fused_linear_cross_entropy
+    ).parameters or not getattr(
+        functional.LigerFusedLinearCrossEntropyFunction, "supports_inner_impl_dispatch", False
+    ):
+        raise ValueError("lfm3_loss_chunk_multiplier requires a Liger fused loss backend supporting chunk_mem_const")
+    model._halo_lfm3_loss_chunk_multiplier = multiplier
+
+
+def warm_packed_vocabulary(model: nn.Module, tokens: int) -> None:
+    """Compile both directions against the loaded head shape before the first optimizer update."""
+    weight = model.lm_head.weight.detach()
+    with torch.inference_mode(False), torch.enable_grad(), torch.cuda.device(weight.device):
+        states = weight.new_zeros((tokens, weight.size(1)), requires_grad=True)
+        labels = torch.zeros(tokens, device=weight.device, dtype=torch.long)
+        loss, _ = VocabularyLoss.apply(states, weight, labels, False, None, True)
+        torch.autograd.grad(loss, states, grad_outputs=loss.new_tensor(0.5))
+    model._halo_nvfp4_vocab_tokens = tokens
+
+
+def warm_lfm3_head_loss(model: nn.Module) -> None:
+    """Warm LFM3's fused CE and backward scale at the loaded head width without accumulating parameter gradients."""
+    if type(model).__name__ != "Lfm3ForCausalLM" or model.forward.__module__ != __name__:
+        return
+    weight = model.lm_head.weight.detach()
+    if not weight.is_cuda:
+        return
+    hidden = weight.new_zeros((1, 16, weight.shape[1]), requires_grad=True)
+    labels = torch.zeros((1, 16), dtype=torch.long, device=weight.device)
+    for count in (None, 15):
+        for accuracy in (False, True):
+            result = LigerForCausalLMLoss(
+                hidden_states=hidden,
+                lm_head_weight=weight,
+                hidden_size=weight.shape[1],
+                labels=labels,
+                num_items_in_batch=count,
+                return_token_accuracy=accuracy,
+            )
+            loss = result.loss if accuracy else result
+            torch.autograd.grad(loss, hidden, grad_outputs=loss.new_tensor(0.5))
 
 
 def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool = False) -> Callable:
@@ -189,6 +273,8 @@ def build_lce_forward(router_aux_loss_in_head: bool = False, fp32_logits: bool =
         if router_logits_flag is not None:
             kwargs["output_router_logits"] = router_logits_flag
 
+        if getattr(self.config, "return_dict", True) is False:
+            kwargs.setdefault("return_dict", True)  # The LM reads its backbone output by name.
         cache_name = resolve_cache_name(self.model.forward)
         outputs = self.model(
             input_ids=input_ids,

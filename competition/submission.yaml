@@ -31,10 +31,10 @@ track: "opt-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Async GRPO throughput on Qwen3.5-2B and Qwen3.5-4B"
+title: "Packed LFM3 text SFT on RTX PRO 6000 Blackwell"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "The goal is to train more samples per second per GPU in Halo async GRPO, counting both learner and rollout GPUs. Each Qwen3.5 checkpoint will be compared with its own stock Halo baseline."
+description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The RTX preset saves MLP gates in FP8 at the target long-row lengths and uses NVFP4 for selected MLP and vocabulary backward products. Aligned multi-row updates can use the NVFP4 MLP alone. Selective convolution checkpointing reduces activation memory at the longest fitting length."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -57,7 +57,7 @@ run:
   command: ""       # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "RTX 6000 PRO"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -89,12 +89,12 @@ optimization:
   # A reference row gives it (README, "Measuring an optimization").
   # You are compared with submissions of the same category. Mistral Small 4 and Nemotron have no online RL in Halo
   # yet: for them async-rl means offline RL (offline GRPO) and weight-sync means weight loading only.
-  category: "async-rl"
+  category: "sft-step-time"
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
-  subset: ""
-  dataset_reason: ""
+  dataset: "HuggingFaceFW/fineweb-edu"
+  subset: "sample-10BT"
+  dataset_reason: "The custom LFM3 comparison uses the reference kit's pinned FineWeb-Edu source sample and stock Halo packing to preserve document boundaries on both revisions."
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
                     # optimization, with a link to your writeup. Recommended for your final submission.
 
@@ -149,22 +149,20 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on: ["https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871", "SimplePT LFM3 learner and packed gated convolution, https://github.com/lms21a/simple-pt/commit/fee259a2783fa2949ae0d443e11340af328092c9", "SimplePT LFM3 learner precision kernels and gate quantization used by the paired projections, https://github.com/lms21a/simple-pt/commit/7145e1ec5117a56914fcaf1466749720b8de6e68", "Halo Liger family integration at base_commit", "Team Halo implementation of offloaded fused AdamW used by budgeted host placement, private commit 60f6efc7", "Liger Kernel 0.8.4 affine RMSNorm backward kernel, chunk_mem_const and fused linear cross-entropy (SimplePT packed_sft_loss_liger_fused)", "Liger Kernel 0.7.0, liger_kernel.ops.rope (paired Q/K layout used by SimplePT)", "bitsandbytes 0.49.2 non-paged 8-bit AdamW via Transformers, https://github.com/bitsandbytes-foundation/bitsandbytes/tree/0.49.2"]
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/development/lfm3-ada/", "competition/development/lfm3-sm120/", "competition/development/lfm3-nvfp4/", "competition/development/lfm3-step-profile/"]       # paths with logs, traces or profiles
 agents:
   - {name: "Codex", model: "GPT-6"}
 notes: ""           # free form: anything else the judges should know
-limitations: "The competition kit has no async GRPO row for either checkpoint. The reproduction command and GPU measurements are pending."
+limitations: "Single-GPU text SFT. The NVFP4 gradient scales target the pinned LFM3 checkpoint and token-mean loss. Stock Halo exceeds memory at long contexts on this card. The judged base-compatible reproduction command is pending."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
-  model: "Qwen/Qwen3.5-2B"
-  model_revision: "15852e8c16360a2fea060d615a32b45270f8a8fc"
-  secondary_model: "Qwen/Qwen3.5-4B"
-  secondary_model_revision: "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"
+  model: "LiquidAI/LFM3-1.7B"
+  model_revision: "1da06bec6a819da10b54c67e5c90972b46d81871"

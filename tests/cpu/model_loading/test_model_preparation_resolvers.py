@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import pytest
 import torch
-from transformers import Qwen3Config, ZayaConfig
+from transformers import Lfm3Config, Qwen3Config, ZayaConfig
 
 from halo.model_loading import dtype as dtype_mod
 from halo.model_loading import tokenizer_setup
 from halo.model_loading.dtype import DTYPE_BY_NAME
+from halo.model_loading.model_preparation import resolve_build_config
 from tests.common.tiny_models import word_level_tokenizer
 
 
@@ -33,6 +34,19 @@ class _Loader:
 def _stub_loaders(monkeypatch, *, processor: _Loader, tokenizer: _Loader) -> None:
     monkeypatch.setattr(tokenizer_setup, "AutoProcessor", processor)
     monkeypatch.setattr(tokenizer_setup, "AutoTokenizer", tokenizer)
+
+
+def test_lfm3_release_requires_its_partial_rotary_implementation(tmp_path):
+    config = Lfm3Config()
+    config.auto_map = {"AutoModelForCausalLM": "modeling_lfm3.Lfm3ForCausalLM"}
+    config.rope_parameters["full_attention"]["rope_type"] = "default"
+    config.save_pretrained(tmp_path)
+    with pytest.raises(ValueError, match="partial default RoPE.*trust_remote_code: true"):
+        resolve_build_config(str(tmp_path), revision=None, trust_remote_code=False)
+
+    config.rope_parameters["full_attention"]["rope_type"] = "proportional"
+    config.save_pretrained(tmp_path)
+    assert isinstance(resolve_build_config(str(tmp_path), revision=None, trust_remote_code=False), Lfm3Config)
 
 
 @pytest.mark.parametrize("absent", [OSError("no such file"), ValueError("Unrecognized configuration class")])

@@ -141,16 +141,16 @@ def _joint_projection(
 ):
     pid = tl.program_id(0)
     columns = N // BC
-    first = pid // (8 * columns) * 8
-    count = tl.minimum(T // BT - first, 8)
-    local = pid % (8 * columns)
+    first = pid // (4 * columns) * 4
+    count = tl.minimum(T // BT - first, 4)
+    local = pid % (4 * columns)
     row = (first + local % count) * BT
     col = local // count * BC
     acc = tl.full((BT, 2 * BC), 0, tl.float32)
     for k in range(H // BK):
         x = X.load([row, k * BK])
         w = W.load([col * 2, k * BK])
-        acc = tl.dot(x, tl.trans(w), acc, max_num_imprecise_acc=0)
+        acc = tl.dot(x, tl.trans(w), acc, max_num_imprecise_acc=BK)
     gate, up = tl.split(tl.permute(tl.reshape(acc, (BT, 2, BC)), (0, 2, 1)))
     gate = (gate * (tl.load(SX) * tl.load(SG))).to(tl.bfloat16).to(tl.float32)
     up = (up * (tl.load(SX) * tl.load(SU))).to(tl.bfloat16).to(tl.float32)
@@ -289,7 +289,10 @@ class PackedSwiGLU(torch.autograd.Function):
         if not use_nvfp4:
             xt, xscale = pack(flat, row=False, column=True)[1]
         ctx.save_for_backward(gate, up, down, xt, xscale, values, scales, derivative_scale)
-        return fp.scaled_mm((prod, product_scale), fp.quantize(down)[0]).reshape_as(x)
+        dw_q, dw_s = fp.quantize(down)[0]
+        return torch._scaled_mm(
+            prod, dw_q.T, scale_a=product_scale, scale_b=dw_s, out_dtype=torch.bfloat16, use_fast_accum=use_nvfp4
+        ).reshape_as(x)
 
     @staticmethod
     @once_differentiable

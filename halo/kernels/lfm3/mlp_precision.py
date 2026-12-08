@@ -172,6 +172,8 @@ def install_mlp_precision(model, mode, tokens, *, retain_layers=None, fused_gate
                     tokens,
                     warmed,
                 )
+                if quantized_conv:
+                    projection._halo_lfm3_nvfp4 = True
 
 
 def _warm_and_bind(module, forward, weight, projections, tokens, warmed, *, retain=True):

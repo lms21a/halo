@@ -4,6 +4,7 @@
 import logging
 import queue
 import threading
+from collections import deque
 
 import torch
 from trl import SFTConfig
@@ -301,11 +302,30 @@ def _prepare_vlm_data(
     return ds["train"], ds["test"], None, collator
 
 
+def _precompute_varlen_cpu(batch):
+    """Precompute FA2 cu_seqlens, max_seqlen and conv seq_idx on CPU to avoid GPU->CPU syncs in forward."""
+    if not isinstance(batch, dict):
+        return None
+    pos = batch.get("position_ids")
+    if not isinstance(pos, torch.Tensor) or pos.device.type != "cpu" or pos.ndim != 2 or pos.size(0) != 1:
+        return None
+    tokens = pos.size(1)
+    restarts = torch.diff(pos, prepend=pos[:, :1] - 1, dim=-1) != 1
+    starts = torch.nonzero(restarts[0], as_tuple=False).flatten().to(torch.int32)
+    cu_seqlens = torch.cat((starts.new_zeros(1), starts, starts.new_tensor([tokens])))
+    max_seqlen = int((cu_seqlens[1:] - cu_seqlens[:-1]).max().item())
+    seq_idx = restarts.cumsum(-1).to(torch.int32) if starts.numel() > 0 else None
+    am = batch.get("attention_mask")
+    mask_all_ones = am is None or (isinstance(am, torch.Tensor) and am.ndim == 2 and bool(am.all()))
+    return (tokens, cu_seqlens, max_seqlen, seq_idx, mask_all_ones)
+
+
 class _PrefetchDataLoader:
     """Overlap single-process CPU collation with GPU compute via a one-batch background queue."""
 
-    def __init__(self, loader):
+    def __init__(self, loader, backbone=None):
         self._loader = loader
+        self._backbone = backbone
 
     def __len__(self):
         return len(self._loader)
@@ -323,7 +343,8 @@ class _PrefetchDataLoader:
                 for batch in self._loader:
                     if stop.is_set():
                         break
-                    items.put(batch)
+                    meta = _precompute_varlen_cpu(batch) if self._backbone is not None else None
+                    items.put((batch, meta))
             except BaseException as exc:
                 items.put(exc)
             finally:
@@ -331,6 +352,9 @@ class _PrefetchDataLoader:
 
         worker = threading.Thread(target=produce, daemon=True)
         worker.start()
+        pending_queue = deque()
+        if self._backbone is not None:
+            self._backbone._halo_lfm3_pending_varlen = pending_queue
         try:
             while True:
                 item = items.get()
@@ -338,8 +362,13 @@ class _PrefetchDataLoader:
                     break
                 if isinstance(item, BaseException):
                     raise item
-                yield item
+                batch, meta = item
+                if self._backbone is not None:
+                    pending_queue.append(meta)
+                yield batch
         finally:
+            if self._backbone is not None:
+                self._backbone._halo_lfm3_pending_varlen = None
             stop.set()
             while not items.empty():
                 items.get_nowait()
@@ -398,13 +427,14 @@ def _install_fused_adamw_grad_clip(trainer) -> None:
 def _install_cpu_batch_prefetch(trainer) -> None:
     """Wrap the CPU base dataloader in a 1-batch prefetcher when dataloader_num_workers is zero."""
     original = trainer.get_train_dataloader
+    backbone = getattr(trainer.model, "model", None)
 
     def get_train_dataloader():
         loader = original()
         if hasattr(loader, "base_dataloader"):
-            loader.base_dataloader = _PrefetchDataLoader(loader.base_dataloader)
+            loader.base_dataloader = _PrefetchDataLoader(loader.base_dataloader, backbone=backbone)
             return loader
-        return _PrefetchDataLoader(loader)
+        return _PrefetchDataLoader(loader, backbone=backbone)
 
     trainer.get_train_dataloader = get_train_dataloader
 

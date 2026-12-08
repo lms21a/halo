@@ -95,7 +95,7 @@ def _qkv_norm_rope_fwd(
 
 
 @triton.jit
-def _qkv_norm_rope_bwd(
+def _qkv_bwd_nvfp4(
     DQ,
     DK,
     DV,
@@ -106,61 +106,66 @@ def _qkv_norm_rope_bwd(
     SIN,
     RSTD_Q,
     RSTD_K,
-    DJOINED,
+    RQ,
+    RS,
+    CQ,
+    CS,
     DW_Q,
     DW_K,
-    T,
+    T: tl.constexpr,
     HQ: tl.constexpr,
     HK: tl.constexpr,
     HV: tl.constexpr,
-    BT: tl.constexpr,
 ):
     tb = tl.program_id(0)
     num_tb = tl.num_programs(0)
     h = tl.program_id(1)
     col = tl.arange(0, 64)
     total_h: tl.constexpr = HQ + HK + HV
+    c0 = h * 128 + col
+    c1 = h * 128 + 64 + col
     if h >= HQ + HK:
         vh = h - HQ - HK
-        for start in range(tb * BT, T, num_tb * BT):
-            t = start + tl.arange(0, BT)
-            valid = t < T
+        for start in range(tb * 32, T, num_tb * 32):
+            t = start + tl.arange(0, 32)
             vbase = (t[:, None].to(tl.int64) * HV + vh) * 128
-            jbase = t[:, None].to(tl.int64) * (total_h * 128) + h * 128
-            v0 = tl.load(DV + vbase + col[None, :], valid[:, None], other=0.0)
-            v1 = tl.load(DV + vbase + 64 + col[None, :], valid[:, None], other=0.0)
-            tl.store(DJOINED + jbase + col[None, :], v0, valid[:, None])
-            tl.store(DJOINED + jbase + 64 + col[None, :], v1, valid[:, None])
+            v0 = tl.load(DV + vbase + col[None, :]).to(tl.float32) * 65536.0
+            v1 = tl.load(DV + vbase + 64 + col[None, :]).to(tl.float32) * 65536.0
+            nvfp4.pack_tile(v0, RQ, RS, t, c0, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(v0), CQ, CS, c0, t, T, 64, 32, True)
+            nvfp4.pack_tile(v1, RQ, RS, t, c1, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(v1), CQ, CS, c1, t, T, 64, 32, True)
         return
     dw0 = tl.zeros((64,), dtype=tl.float32)
     dw1 = tl.zeros((64,), dtype=tl.float32)
     if h < HQ:
         w0 = tl.load(WQ + col).to(tl.float32)
         w1 = tl.load(WQ + 64 + col).to(tl.float32)
-        for start in range(tb * BT, T, num_tb * BT):
-            t = start + tl.arange(0, BT)
-            valid = t < T
+        for start in range(tb * 32, T, num_tb * 32):
+            t = start + tl.arange(0, 32)
             qbase = (t[:, None].to(tl.int64) * HQ + h) * 128
             cs_base = t[:, None].to(tl.int64) * 128
             jbase = t[:, None].to(tl.int64) * (total_h * 128) + h * 128
-            d0 = tl.load(DQ + qbase + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            d1 = tl.load(DQ + qbase + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            c1 = tl.load(COS + cs_base + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            s1 = tl.load(SIN + cs_base + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            c2 = tl.load(COS + cs_base + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            s2 = tl.load(SIN + cs_base + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            dy0 = ((d0 * c1).to(tl.bfloat16).to(tl.float32) + (d1 * s2).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
-            dy1 = ((d1 * c2).to(tl.bfloat16).to(tl.float32) - (d0 * s1).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
-            x0 = tl.load(JOINED + jbase + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            x1 = tl.load(JOINED + jbase + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            inv = tl.load(RSTD_Q + t.to(tl.int64) * HQ + h, valid, other=0.0)
+            d0 = tl.load(DQ + qbase + col[None, :]).to(tl.float32)
+            d1 = tl.load(DQ + qbase + 64 + col[None, :]).to(tl.float32)
+            c1s = tl.load(COS + cs_base + col[None, :]).to(tl.float32)
+            s1s = tl.load(SIN + cs_base + col[None, :]).to(tl.float32)
+            c2s = tl.load(COS + cs_base + 64 + col[None, :]).to(tl.float32)
+            s2s = tl.load(SIN + cs_base + 64 + col[None, :]).to(tl.float32)
+            dy0 = ((d0 * c1s).to(tl.bfloat16).to(tl.float32) + (d1 * s2s).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
+            dy1 = ((d1 * c2s).to(tl.bfloat16).to(tl.float32) - (d0 * s1s).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
+            x0 = tl.load(JOINED + jbase + col[None, :]).to(tl.float32)
+            x1 = tl.load(JOINED + jbase + 64 + col[None, :]).to(tl.float32)
+            inv = tl.load(RSTD_Q + t.to(tl.int64) * HQ + h)
             m0 = dy0.to(tl.float32) * w0[None, :]
             m1 = dy1.to(tl.float32) * w1[None, :]
             coeff = -(1.0 / 128.0) * inv * inv * tl.sum(m0 * x0 + m1 * x1, 1)
-            dx0 = inv[:, None] * (m0 + coeff[:, None] * x0)
-            dx1 = inv[:, None] * (m1 + coeff[:, None] * x1)
-            tl.store(DJOINED + jbase + col[None, :], dx0.to(tl.bfloat16), valid[:, None])
-            tl.store(DJOINED + jbase + 64 + col[None, :], dx1.to(tl.bfloat16), valid[:, None])
+            dx0 = (inv[:, None] * (m0 + coeff[:, None] * x0)).to(tl.bfloat16).to(tl.float32) * 65536.0
+            dx1 = (inv[:, None] * (m1 + coeff[:, None] * x1)).to(tl.bfloat16).to(tl.float32) * 65536.0
+            nvfp4.pack_tile(dx0, RQ, RS, t, c0, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(dx0), CQ, CS, c0, t, T, 64, 32, True)
+            nvfp4.pack_tile(dx1, RQ, RS, t, c1, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(dx1), CQ, CS, c1, t, T, 64, 32, True)
             dw0 += tl.sum((dy0 * (x0 * inv[:, None]).to(tl.bfloat16)).to(tl.float32), 0)
             dw1 += tl.sum((dy1 * (x1 * inv[:, None]).to(tl.bfloat16)).to(tl.float32), 0)
         dw_off = (tb * HQ + h) * 128
@@ -170,30 +175,31 @@ def _qkv_norm_rope_bwd(
         kh = h - HQ
         w0 = tl.load(WK + col).to(tl.float32)
         w1 = tl.load(WK + 64 + col).to(tl.float32)
-        for start in range(tb * BT, T, num_tb * BT):
-            t = start + tl.arange(0, BT)
-            valid = t < T
+        for start in range(tb * 32, T, num_tb * 32):
+            t = start + tl.arange(0, 32)
             kbase = (t[:, None].to(tl.int64) * HK + kh) * 128
             cs_base = t[:, None].to(tl.int64) * 128
             jbase = t[:, None].to(tl.int64) * (total_h * 128) + h * 128
-            d0 = tl.load(DK + kbase + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            d1 = tl.load(DK + kbase + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            c1 = tl.load(COS + cs_base + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            s1 = tl.load(SIN + cs_base + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            c2 = tl.load(COS + cs_base + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            s2 = tl.load(SIN + cs_base + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            dy0 = ((d0 * c1).to(tl.bfloat16).to(tl.float32) + (d1 * s2).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
-            dy1 = ((d1 * c2).to(tl.bfloat16).to(tl.float32) - (d0 * s1).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
-            x0 = tl.load(JOINED + jbase + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            x1 = tl.load(JOINED + jbase + 64 + col[None, :], valid[:, None], other=0.0).to(tl.float32)
-            inv = tl.load(RSTD_K + t.to(tl.int64) * HK + kh, valid, other=0.0)
+            d0 = tl.load(DK + kbase + col[None, :]).to(tl.float32)
+            d1 = tl.load(DK + kbase + 64 + col[None, :]).to(tl.float32)
+            c1s = tl.load(COS + cs_base + col[None, :]).to(tl.float32)
+            s1s = tl.load(SIN + cs_base + col[None, :]).to(tl.float32)
+            c2s = tl.load(COS + cs_base + 64 + col[None, :]).to(tl.float32)
+            s2s = tl.load(SIN + cs_base + 64 + col[None, :]).to(tl.float32)
+            dy0 = ((d0 * c1s).to(tl.bfloat16).to(tl.float32) + (d1 * s2s).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
+            dy1 = ((d1 * c2s).to(tl.bfloat16).to(tl.float32) - (d0 * s1s).to(tl.bfloat16).to(tl.float32)).to(tl.bfloat16)
+            x0 = tl.load(JOINED + jbase + col[None, :]).to(tl.float32)
+            x1 = tl.load(JOINED + jbase + 64 + col[None, :]).to(tl.float32)
+            inv = tl.load(RSTD_K + t.to(tl.int64) * HK + kh)
             m0 = dy0.to(tl.float32) * w0[None, :]
             m1 = dy1.to(tl.float32) * w1[None, :]
             coeff = -(1.0 / 128.0) * inv * inv * tl.sum(m0 * x0 + m1 * x1, 1)
-            dx0 = inv[:, None] * (m0 + coeff[:, None] * x0)
-            dx1 = inv[:, None] * (m1 + coeff[:, None] * x1)
-            tl.store(DJOINED + jbase + col[None, :], dx0.to(tl.bfloat16), valid[:, None])
-            tl.store(DJOINED + jbase + 64 + col[None, :], dx1.to(tl.bfloat16), valid[:, None])
+            dx0 = (inv[:, None] * (m0 + coeff[:, None] * x0)).to(tl.bfloat16).to(tl.float32) * 65536.0
+            dx1 = (inv[:, None] * (m1 + coeff[:, None] * x1)).to(tl.bfloat16).to(tl.float32) * 65536.0
+            nvfp4.pack_tile(dx0, RQ, RS, t, c0, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(dx0), CQ, CS, c0, t, T, 64, 32, True)
+            nvfp4.pack_tile(dx1, RQ, RS, t, c1, total_h * 128, 32, 64, True)
+            nvfp4.pack_tile(tl.trans(dx1), CQ, CS, c1, t, T, 64, 32, True)
             dw0 += tl.sum((dy0 * (x0 * inv[:, None]).to(tl.bfloat16)).to(tl.float32), 0)
             dw1 += tl.sum((dy1 * (x1 * inv[:, None]).to(tl.bfloat16)).to(tl.float32), 0)
         dw_off = (tb * HK + kh) * 128
@@ -201,46 +207,63 @@ def _qkv_norm_rope_bwd(
         tl.store(DW_K + dw_off + 64 + col, dw1)
 
 
-class _FusedQKVNormRope(torch.autograd.Function):
-    """Split joined QKV, apply Q/K RMSNorm and RoPE, and emit contiguous [T, H, 128] tensors in one pass."""
+class _FusedQKVProjNormRopeGate(torch.autograd.Function):
+    """Fused QKV+Gate BF16 forward, Q/K norm+RoPE, and direct NVFP4 backward without a BF16 d_joined buffer."""
 
     @staticmethod
-    def forward(ctx, joined, wq, wk, cos, sin, hq, hk, hv, eps_q, eps_k, upcast):
-        tokens = joined.size(1)
-        joined_c = joined.contiguous()
+    def forward(ctx, x, wq, wk, wv, wg, wq_norm, wk_norm, cos, sin, hq, hk, hv, eps_q, eps_k, upcast):
+        tokens = x.size(1)
+        flat = x.reshape(tokens, x.size(-1)).contiguous()
+        w = torch.cat((wq, wk, wv))
+        xc, sx = nvfp4.pack_transposed(flat)
+        joined = F.linear(flat, w)
+        gate = F.linear(flat, wg).reshape(*x.shape[:-1], wg.size(0))
         cos_c = cos.reshape(tokens, 128).contiguous()
         sin_c = sin.reshape(tokens, 128).contiguous()
-        q_out = joined_c.new_empty((tokens, hq, 128))
-        k_out = joined_c.new_empty((tokens, hk, 128))
-        v_out = joined_c.new_empty((tokens, hv, 128))
-        rstd_q = joined_c.new_empty((tokens, hq), dtype=torch.float32)
-        rstd_k = joined_c.new_empty((tokens, hk), dtype=torch.float32)
+        q_out = joined.new_empty((tokens, hq, 128))
+        k_out = joined.new_empty((tokens, hk, 128))
+        v_out = joined.new_empty((tokens, hv, 128))
+        rstd_q = joined.new_empty((tokens, hq), dtype=torch.float32)
+        rstd_k = joined.new_empty((tokens, hk), dtype=torch.float32)
         _qkv_norm_rope_fwd[(triton.cdiv(tokens, 16), hq + hk + hv)](
-            joined_c, wq, wk, cos_c, sin_c, q_out, k_out, v_out, rstd_q, rstd_k,
+            joined, wq_norm, wk_norm, cos_c, sin_c, q_out, k_out, v_out, rstd_q, rstd_k,
             tokens, hq, hk, hv, eps_q, eps_k, 16, upcast, num_warps=4, enable_fp_fusion=False,
         )
-        ctx.save_for_backward(joined_c, wq, wk, cos_c, sin_c, rstd_q, rstd_k)
-        ctx.meta = (hq, hk, hv)
-        return q_out, k_out, v_out
+        ctx.save_for_backward(wq, wk, wv, wg, wq_norm, wk_norm, flat, xc, sx, joined, cos_c, sin_c, rstd_q, rstd_k)
+        ctx.meta = (x.shape, hq, hk, hv)
+        return q_out, k_out, v_out, gate
 
     @staticmethod
     @once_differentiable
-    def backward(ctx, dq, dk, dv):
-        joined_c, wq, wk, cos_c, sin_c, rstd_q, rstd_k = ctx.saved_tensors
-        hq, hk, hv = ctx.meta
-        tokens = joined_c.size(1)
-        djoined = torch.empty_like(joined_c)
-        num_tb = min(triton.cdiv(tokens, 16), 16)
-        partial_dwq = wq.new_empty((num_tb, hq, 128), dtype=torch.float32)
-        partial_dwk = wk.new_empty((num_tb, hk, 128), dtype=torch.float32)
-        _qkv_norm_rope_bwd[(num_tb, hq + hk + hv)](
-            dq.contiguous(), dk.contiguous(), dv.contiguous(), joined_c, wq, wk, cos_c, sin_c,
-            rstd_q, rstd_k, djoined, partial_dwq, partial_dwk,
-            tokens, hq, hk, hv, 16, num_warps=4, enable_fp_fusion=False,
+    def backward(ctx, dq, dk, dv, grad_gate):
+        wq, wk, wv, wg, wq_norm, wk_norm, flat, xc, sx, joined, cos_c, sin_c, rstd_q, rstd_k = ctx.saved_tensors
+        input_shape, hq, hk, hv = ctx.meta
+        tokens = flat.size(0)
+        qkv_dim = (hq + hk + hv) * 128
+        num_tb = min(tokens // 32, 64)
+        rq, rs = nvfp4.buffers(joined, tokens, qkv_dim)
+        cq, cs = nvfp4.buffers(joined, qkv_dim, tokens)
+        partial_dwq = wq_norm.new_empty((num_tb, hq, 128), dtype=torch.float32)
+        partial_dwk = wk_norm.new_empty((num_tb, hk, 128), dtype=torch.float32)
+        _qkv_bwd_nvfp4[(num_tb, hq + hk + hv)](
+            dq.contiguous(), dk.contiguous(), dv.contiguous(), joined, wq_norm, wk_norm, cos_c, sin_c,
+            rstd_q, rstd_k, rq, rs, cq, cs, partial_dwq, partial_dwk,
+            tokens, hq, hk, hv, num_warps=4, enable_fp_fusion=False,
         )
-        dwq = partial_dwq.sum(dim=(0, 1)).to(wq.dtype)
-        dwk = partial_dwk.sum(dim=(0, 1)).to(wk.dtype)
-        return djoined, dwq, dwk, None, None, None, None, None, None, None, None
+        dwq_norm = partial_dwq.sum(dim=(0, 1)).to(wq_norm.dtype)
+        dwk_norm = partial_dwk.sum(dim=(0, 1)).to(wk_norm.dtype)
+        w = torch.cat((wq, wk, wv))
+        one, inv_65536, inv_64 = nvfp4.backward_scales(flat.device)
+        dx = nvfp4.scaled_product((rq, rs), nvfp4.pack_transposed(w, 64.0), inv_65536, inv_64)
+        dw = nvfp4.scaled_product((cq, cs), (xc, sx), inv_65536, one)
+        dg_flat = grad_gate.reshape(-1, grad_gate.size(-1))
+        dx.addmm_(dg_flat, wg)
+        dwg = dg_flat.T @ flat
+        dq_w, dk_w, dv_w = dw.split((wq.size(0), wk.size(0), wv.size(0)), dim=0)
+        return (
+            dx.reshape(input_shape), dq_w.contiguous(), dk_w.contiguous(), dv_w.contiguous(), dwg,
+            dwq_norm, dwk_norm, None, None, None, None, None, None, None, None,
+        )
 
 
 @triton.jit
@@ -299,46 +322,16 @@ class _FusedHeadGate(torch.autograd.Function):
         return dx, dg.reshape(ctx.gate_shape)
 
 
-class _NVFP4JoinedQKVGate(torch.autograd.Function):
-    """BF16 forward for joined Q/K/V and head gate; NVFP4 backward for Q/K/V with in-place gate dX add."""
-
-    @staticmethod
-    def forward(ctx, x, wq, wk, wv, wg):
-        flat = x.reshape(-1, x.size(-1)).contiguous()
-        w = torch.cat((wq, wk, wv))
-        xc, sx = nvfp4.pack_transposed(flat)
-        qkv = F.linear(flat, w)
-        gate = F.linear(flat, wg)
-        ctx.save_for_backward(wq, wk, wv, wg, flat, xc, sx)
-        ctx.input_shape = x.shape
-        return qkv.reshape(*x.shape[:-1], w.size(0)), gate.reshape(*x.shape[:-1], wg.size(0))
-
-    @staticmethod
-    @once_differentiable
-    def backward(ctx, grad_qkv, grad_gate):
-        wq, wk, wv, wg, flat, xc, sx = ctx.saved_tensors
-        w = torch.cat((wq, wk, wv))
-        gflat = grad_qkv.reshape(-1, grad_qkv.size(-1)).contiguous()
-        dy_nv, dyt = nvfp4.pack_both(gflat, 65536.0)
-        one, inv_65536, inv_64 = nvfp4.backward_scales(gflat.device)
-        dx = nvfp4.scaled_product(dy_nv, nvfp4.pack_transposed(w, 64.0), inv_65536, inv_64)
-        dw = nvfp4.scaled_product(dyt, (xc, sx), inv_65536, one)
-        dg_flat = grad_gate.reshape(-1, grad_gate.size(-1))
-        dx.addmm_(dg_flat, wg)
-        dwg = dg_flat.T @ flat
-        dq, dk, dv = dw.split((wq.size(0), wk.size(0), wv.size(0)), dim=0)
-        return dx.reshape(ctx.input_shape), dq.contiguous(), dk.contiguous(), dv.contiguous(), dwg
-
-
 def _project(attention, x, cos, sin, upcast):
     hq = attention.q_proj.out_features // attention.head_dim
     hk = attention.k_proj.out_features // attention.head_dim
     hv = attention.v_proj.out_features // attention.head_dim
-    joined, gate = _NVFP4JoinedQKVGate.apply(
-        x, attention.q_proj.weight, attention.k_proj.weight, attention.v_proj.weight, attention.gate_proj.weight
-    )
-    q, k, v = _FusedQKVNormRope.apply(
-        joined,
+    return _FusedQKVProjNormRopeGate.apply(
+        x,
+        attention.q_proj.weight,
+        attention.k_proj.weight,
+        attention.v_proj.weight,
+        attention.gate_proj.weight,
         attention.q_norm.weight,
         attention.k_norm.weight,
         cos,
@@ -350,7 +343,6 @@ def _project(attention, x, cos, sin, upcast):
         attention.k_norm.variance_epsilon,
         upcast,
     )
-    return q, k, v, gate
 
 
 def _attention_forward(
@@ -443,8 +435,16 @@ def _model_forward(
             use_cache=use_cache,
             **kwargs,
         )
-    if isinstance(attention_mask, torch.Tensor) and attention_mask.ndim == 2 and bool(attention_mask.all()):
-        attention_mask = None
+    pending_queue = getattr(model, "_halo_lfm3_pending_varlen", None)
+    pending = pending_queue.popleft() if pending_queue else None
+    if pending is not None and pending[0] == tokens:
+        _, cu_cpu, max_seqlen, seq_idx_cpu, mask_all_ones = pending
+        if attention_mask is not None and mask_all_ones:
+            attention_mask = None
+    else:
+        cu_cpu = max_seqlen = seq_idx_cpu = None
+        if isinstance(attention_mask, torch.Tensor) and attention_mask.ndim == 2 and bool(attention_mask.all()):
+            attention_mask = None
     if attention_mask is not None:
         return original(
             input_ids=input_ids,
@@ -457,11 +457,16 @@ def _model_forward(
         )
     if inputs_embeds is None:
         inputs_embeds = model.embed_tokens(input_ids)
-    restarts = torch.diff(position_ids, prepend=position_ids[:, :1] - 1, dim=-1) != 1
-    starts = torch.nonzero(restarts[0], as_tuple=False).flatten().to(torch.int32)
-    cu_seqlens = torch.cat((starts.new_zeros(1), starts, starts.new_tensor([tokens])))
-    max_seqlen = int((cu_seqlens[1:] - cu_seqlens[:-1]).max().item())
-    seq_idx = restarts.cumsum(-1).to(torch.int32) if starts.numel() > 0 else None
+    if cu_cpu is not None:
+        device = position_ids.device
+        cu_seqlens = cu_cpu.to(device=device, non_blocking=True)
+        seq_idx = seq_idx_cpu.to(device=device, non_blocking=True) if seq_idx_cpu is not None else None
+    else:
+        restarts = torch.diff(position_ids, prepend=position_ids[:, :1] - 1, dim=-1) != 1
+        starts = torch.nonzero(restarts[0], as_tuple=False).flatten().to(torch.int32)
+        cu_seqlens = torch.cat((starts.new_zeros(1), starts, starts.new_tensor([tokens])))
+        max_seqlen = int((cu_seqlens[1:] - cu_seqlens[:-1]).max().item())
+        seq_idx = restarts.cumsum(-1).to(torch.int32) if starts.numel() > 0 else None
     varlen = (cu_seqlens, max_seqlen)
     position_embeddings = {
         layer_type: model.rotary_emb(inputs_embeds, position_ids=position_ids, layer_type=layer_type)

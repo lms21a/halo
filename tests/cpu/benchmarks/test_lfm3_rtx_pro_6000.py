@@ -33,7 +33,7 @@ def test_rtx_pro_6000_settings(length, batch, precision, checkpoint):
     assert ("--checkpoint-attention" in flags) == checkpoint
     assert ("--fused-rms-norm" in flags) == (precision in ("packed-int4", "nvfp4-backward"))
     assert ("--fused-gate-up" in flags) == (
-        precision == "compact-fp8" or (precision == "nvfp4-backward" and length * batch == 32768)
+        precision == "compact-fp8" or (precision == "nvfp4-backward" and length * batch >= 12288)
     )
     if (length, batch) == (65536, 1):
         assert flags[flags.index("--checkpoint-conv-layers") + 1] == "8"

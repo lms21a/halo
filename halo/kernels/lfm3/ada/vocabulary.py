@@ -101,6 +101,41 @@ def _grad(
         tl.store(CT + j[:, None].to(tl.int64) * T + START + i[None, :], tl.trans(q), tl.trans(mask))
 
 
+@triton.jit
+def _grad_nv4_both(
+    X,
+    LSE,
+    TARGET,
+    COUNT,
+    R_Q,
+    R_S,
+    CT_Q,
+    CT_S,
+    START,
+    ROWS: tl.constexpr,
+    V: tl.constexpr,
+    T: tl.constexpr,
+    IGNORE: tl.constexpr,
+    BT: tl.constexpr,
+    BC: tl.constexpr,
+):
+    i = tl.program_id(0) * BT + tl.arange(0, BT)
+    j = tl.program_id(1) * BC + tl.arange(0, BC)
+    mask = (i[:, None] < ROWS) & (j[None, :] < V)
+    x = tl.load(X + i[:, None] * V + j[None, :], mask, other=0.0).to(tl.float32)
+    target = tl.load(TARGET + i, i < ROWS, other=IGNORE)
+    lse = tl.load(LSE + i, i < ROWS, other=0.0)
+    cnt = tl.load(COUNT)
+    g = tl.where(
+        target[:, None] == IGNORE,
+        0.0,
+        (tl.exp(x - lse[:, None]) - (target[:, None] == j[None, :]).to(tl.float32)) / cnt,
+    )
+    scaled = g.to(tl.bfloat16).to(tl.float32) * (cnt * 1024.0)
+    nvfp4.pack_tile(scaled, R_Q, R_S, i, j, V, BT, BC, True)
+    nvfp4.pack_tile(tl.trans(scaled), CT_Q, CT_S, j.to(tl.int64), i + START, T, BC, BT, True)
+
+
 def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *, use_nvfp4=False):
     t, h = x.shape
     v = w.size(0)
@@ -120,7 +155,13 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *,
     torch._assert_async(((target == ignore) | ((target >= 0) & (target < v))).all(), "Invalid vocabulary target")
     count = target.ne(ignore).sum().float()
     sg = (1.0 / 448.0) / count.reshape(1)
-    qa, qb = cached_weight if cached_weight is not None else pack(w, row=True, column=True)
+    if use_nvfp4:
+        qa = cached_weight[0] if cached_weight is not None else pack(w, row=True, column=False)[0]
+        qb = nvfp4.pack_transposed(w, 64.0)
+        inv_cnt_scale = (1.0 / (count * 1024.0)).reshape(1)
+        one_scale, _, inv_w_scale = nvfp4.backward_scales(x.device)
+    else:
+        qa, qb = cached_weight if cached_weight is not None else pack(w, row=True, column=True)
     logits = x.new_empty((min(chunk, t), v))
     trans, nvscales = nvfp4.buffers(x, v, t) if use_nvfp4 else (x.new_empty((v, t), dtype=torch.float8_e4m3fn), None)
     scales = x.new_empty((v // 128, t // 128), dtype=torch.float32) if block_dw else None
@@ -155,32 +196,40 @@ def head_loss(x, w, target, block_dw, cached_weight, ignore=-100, chunk=1024, *,
             triton.next_power_of_2(parts),
             ignore,
         )
-        dg = z.new_empty(z.shape, dtype=torch.float8_e4m3fn)
-        bt = 128 if block_dw else 16
-        _grad[(triton.cdiv(m, bt), triton.cdiv(v, 128))](
-            z,
-            lse,
-            target[start:end],
-            count,
-            sg,
-            dg,
-            trans,
-            scales,
-            start,
-            m,
-            v,
-            t,
-            ignore,
-            bt,
-            128,
-            nvscales,
-            use_nvfp4,
-            num_warps=8 if block_dw else 4,
-        )
-        product((dg, sg), qb, dx[start:end])
-        del dg
+        if use_nvfp4:
+            rq, rs = nvfp4.buffers(z, m, v)
+            _grad_nv4_both[(triton.cdiv(m, 64), triton.cdiv(v, 64))](
+                z, lse, target[start:end], count, rq, rs, trans, nvscales, start, m, v, t, ignore, 64, 64, num_warps=4
+            )
+            dx[start:end] = nvfp4.scaled_product((rq, rs), qb, inv_cnt_scale, inv_w_scale)
+            del rq, rs
+        else:
+            dg = z.new_empty(z.shape, dtype=torch.float8_e4m3fn)
+            bt = 128 if block_dw else 16
+            _grad[(triton.cdiv(m, bt), triton.cdiv(v, 128))](
+                z,
+                lse,
+                target[start:end],
+                count,
+                sg,
+                dg,
+                trans,
+                scales,
+                start,
+                m,
+                v,
+                t,
+                ignore,
+                bt,
+                128,
+                nvscales,
+                use_nvfp4,
+                num_warps=8 if block_dw else 4,
+            )
+            product((dg, sg), qb, dx[start:end])
+            del dg
     if use_nvfp4:
-        dw = nvfp4.matmul((trans, nvscales), nvfp4.pack_transposed(x)).div_(count * 1024.0)
+        dw = nvfp4.scaled_product((trans, nvscales), nvfp4.pack_transposed(x), inv_cnt_scale, one_scale)
     elif block_dw:
         xt, sx = blocks.pack(x, row=False, column=True)[1]
         blocks.block_product((trans, scales), (xt, sx), dw)

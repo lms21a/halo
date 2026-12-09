@@ -45,10 +45,10 @@ num_train_epochs: 2.0
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-learning_rate: 2.0e-05                # 4x FullFT offline-GRPO LR (5e-6) for r=16 LoRA with KL anchor
+learning_rate: 3.0e-05                # 6x FullFT offline-GRPO LR (5e-6) for r=16 LoRA with KL anchor
 weight_decay: 0.01
 lr_scheduler_type: cosine
-warmup_steps: 10
+warmup_steps: 7
 max_grad_norm: 1.0
 seed: 42
 
@@ -59,7 +59,8 @@ max_completion_length: 16384          # matches eval cap; truncates length-cappe
 # --- Output ---
 output_dir: /mnt/halo/checkpoints/offline-grpo-muse-glimmer-30b-decompilation-lora
 eval_strategy: "no"
-save_strategy: epoch
+save_strategy: steps
+save_steps: 18
 save_total_limit: 5
 save_only_model: true
 

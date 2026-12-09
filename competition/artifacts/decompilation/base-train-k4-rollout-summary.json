@@ -1,0 +1,68 @@
+{
+  "prompts_total": 467,
+  "rollouts_per_prompt": 4,
+  "rollouts_total": 1868,
+  "pass_at_1_rate": 0.7072,
+  "pass_at_k_prompts": 393,
+  "pass_at_k_rate": 0.8415,
+  "outcomes": {
+    "passed": 1321,
+    "wrong_output": 198,
+    "length_capped": 343,
+    "compile_error": 3,
+    "runtime_error": 1,
+    "timeout": 2
+  },
+  "group_buckets": {
+    "all_pass": 247,
+    "mixed": 146,
+    "all_fail": 74
+  },
+  "offline_grpo_groups": 146,
+  "offline_grpo_completions": 584,
+  "offline_grpo_sha256": "25926e2d53afd62d3c11f45ba244931f2ecc18d4ec90853fc14f3ec2161faed7",
+  "onpolicy_rsft_rows": 393,
+  "length_cap_reward": -0.25,
+  "by_stage": {
+    "1": {
+      "prompts": 18,
+      "rollouts": 72,
+      "passed": 68,
+      "solved_any": 18,
+      "mixed_groups": 2,
+      "all_pass": 16
+    },
+    "2": {
+      "prompts": 44,
+      "rollouts": 176,
+      "passed": 158,
+      "solved_any": 42,
+      "mixed_groups": 5,
+      "all_pass": 37
+    },
+    "3": {
+      "prompts": 114,
+      "rollouts": 456,
+      "passed": 376,
+      "solved_any": 106,
+      "mixed_groups": 33,
+      "all_pass": 73
+    },
+    "4": {
+      "prompts": 159,
+      "rollouts": 636,
+      "passed": 470,
+      "solved_any": 137,
+      "mixed_groups": 47,
+      "all_pass": 90
+    },
+    "5": {
+      "prompts": 132,
+      "rollouts": 528,
+      "passed": 249,
+      "solved_any": 90,
+      "mixed_groups": 59,
+      "all_pass": 31
+    }
+  }
+}

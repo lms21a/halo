@@ -58,8 +58,11 @@ volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True, version=2)
 image = (
     modal.Image.from_registry(IMAGE_TAG)
     .entrypoint([])
-    # Remove the image's editable Halo 1.3.0 install (whose .pth meta-path finder overrides PYTHONPATH).
-    .run_commands("pip uninstall -y halo")
+    # Remove Halo 1.3.0's editable hook and /workspace tree so neither cwd nor .pth can shadow CHECKOUT_ROOT.
+    .run_commands(
+        f"pip uninstall -y halo && rm -rf /workspace/halo /workspace/scripts /workspace/jinja-templates && mkdir -p {CHECKOUT_ROOT}"
+    )
+    .workdir(CHECKOUT_ROOT)
     .env(
         {
             "PYTHONPATH": CHECKOUT_ROOT,
@@ -86,8 +89,7 @@ with image.imports():
 
 
 def _verify_checkout_import() -> None:
-    if CHECKOUT_ROOT not in sys.path:
-        sys.path.insert(0, CHECKOUT_ROOT)
+    sys.path.insert(0, CHECKOUT_ROOT)
     import halo  # noqa: PLC0415
     from halo.distributed.context_parallel.families import ULYSSES_ATTENTION_MAP  # noqa: PLC0415
 

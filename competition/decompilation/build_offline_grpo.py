@@ -39,7 +39,7 @@ def train_items():
 
 def _grade_one_train_function(item, prompts_by_id, rollouts_by_id, seed):
     stage = item.stage
-    topic = item.topic
+    topic = item.category
     with tempfile.TemporaryDirectory(prefix="halo-train-grade-") as tmp:
         folder = Path(tmp)
         vectors = list(cases(item, seed))

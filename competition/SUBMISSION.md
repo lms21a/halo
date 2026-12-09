@@ -1,35 +1,31 @@
-# Function-level x86-64 decompilation
+# Function-level x86-64 decompilation with Muse-Glimmer-30B LoRA
 
-The development evaluator for `ft-inkling` targets `thinkingmachines/Inkling-2-Mini`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission is pending.
+This project enters `ft-meta` with `meta-models/Muse-Glimmer-30B` (revision `1297fd7dfeac4598948a5d15886968435c81c2b7`), alongside partner tracks `modal`, `nebius` and `openrouter`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission branch is undecided.
+
+## Training
+
+The [LoRA SFT recipe](decompilation/muse-glimmer-30b-decompilation-lora.yaml) trains adapters on the language model's attention and MLP projections over the [GCC-only SFT pilot](decompilation/SFT-DATA.md) (180 training functions, 20 validation functions). GLM-5.4 on Nebius Token Factory produced 467 single-turn, execution-graded reasoning traces covering all 180 training functions (`$22.40` estimated total across the [initial run](artifacts/decompilation/glm54-sft-train.json), [64k cap recovery](artifacts/decompilation/glm54-sft-train-64k.json) and [final four prompts](artifacts/decompilation/glm54-sft-train-final.json)). Under `muse-glimmer-reasoning-effort.jinja` and Halo's `<|eom|>` completion masking, both `to=self` reasoning and `to=user` C receive loss. At `max_length: 32768` on 2x B200 (`context_parallel_size: 2`), 459 of 467 training rows (98.3%) fit; 8 `gcc-O3` rows exceed the limit. [modal_train_sft.py](decompilation/modal_train_sft.py) mounts this `competition`-branch checkout onto `halo:blackwell-1.3.0` on Modal.
+
+```bash
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=2 \
+  scripts/training/sft.py competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
+```
 
 ## Evaluation
 
-The [development curriculum](decompilation/CURRICULUM.md) contains 100 functions across four stages, ten topics and seventeen skills. Each function produces two prompts, one at `-O0` and one at `-O2`. The model sees a C signature and Intel-syntax disassembly. The full pool includes the 24 pilot functions, the 24 hard functions and 52 new ones.
-
-The grader links the object shown in the prompt and compares its return value and full backing buffer with those produced by the recovered C. Each function has boundary cases and 64 seeded inputs. Arrays range from 0 to 64 bytes. A function passes when every tested input agrees at both optimization levels.
-
-The held-out suite reserves 80 fresh functions and adds GCC `-O3` and Clang `-O2`. Its primary score requires both GCC `-O0` and GCC `-O2` to pass after first-C-block extraction.
-
-On x86-64 Linux the grader uses Python 3.12, GCC, Clang, GNU binutils, static glibc, util-linux, libseccomp and Bubblewrap with user namespaces enabled. From the checkout root, the following command saves one answer per prompt and scores the first C block or the plain C response. Set `OPENROUTER_API_KEY` in the environment and choose a new path for each run.
+The [development curriculum](decompilation/CURRICULUM.md) holds 100 functions (200 GCC `-O0`/`-O2` prompts) across four stages, ten topics and seventeen skills. The frozen held-out suite (`--suite heldout`) reserves 80 fresh functions across four compiler columns: GCC `-O0`, `-O2`, `-O3` and Clang `-O2` (320 prompts; stages 1 to 5 hold 3, 7, 14, 27 and 29 functions). The grader links the original object against a static C driver in a Bubblewrap + seccomp sandbox and checks the return value and full backing buffer on boundary and seeded inputs (`seed: 42`). The primary score requires both GCC `-O0` and GCC `-O2` to pass after first-C-block extraction; Clang `-O2` measures cross-compiler transfer after GCC-only training.
 
 ```bash
-python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block --endpoint https://openrouter.ai/api/v1 \
-  --model thinkingmachines/inkling-2-mini --temperature 1 --max-tokens 16384 \
-  --seed 42 --save-answers /tmp/inkling-heldout.jsonl
+python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block \
+  --temperature 1 --max-tokens 16384 \
+  --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" \
+  --model "${PILOT_MODEL:-meta-models/Muse-Glimmer-30B}" \
+  --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"
 ```
 
-To measure complete-response correctness, replay the same answers without code-block extraction.
+## Status and limits
 
-```bash
-python competition/decompilation/pilot.py grade --suite heldout \
-  --seed 42 --answers /tmp/inkling-heldout.jsonl
-```
-
-For another inference tool, export prompts with `python competition/decompilation/pilot.py prompts --suite heldout`. Save each first response as a JSON line with `id`, `prompt_sha256` and `answer`. Use the same compiler and binutils versions for export and grading.
-
-## Scope
-
-The [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) records each base model's pass counts, per-prompt verdicts, truncations and cost. The [Inkling output-cap comparison](artifacts/decompilation/inkling-hard-64k.json) includes reasoning-token usage and paired execution results. The [Glimmer curriculum results](artifacts/decompilation/glimmer-curriculum-16k.json) cover the full development pool and give the cost of the expansion separately. The [frozen Glimmer baseline](artifacts/decompilation/heldout-v1-glimmer.json) records each compiler column, paired scores, output cutoffs and cost. All variants of each held-out source are reserved for evaluation. The [GCC-only SFT pilot](decompilation/SFT-DATA.md) contains 180 training functions and 20 validation functions with verified reference C targets. GLM-5.4 on Nebius produced [400 passing traces on the first attempt](artifacts/decompilation/glm54-sft-train.json). Retries recovered [63 truncated answers](artifacts/decompilation/glm54-sft-train-64k.json) and [the remaining four prompts](artifacts/decompilation/glm54-sft-train-final.json). The resulting 467 single-turn, execution-graded training examples cost an estimated $22.40 in total. Student training and evaluation are pending.
+The [frozen Glimmer baseline](artifacts/decompilation/heldout-v1-glimmer.json) (OpenRouter, `$3.19`), [Glimmer curriculum results](artifacts/decompilation/glimmer-curriculum-16k.json), [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) and [Inkling output-cap comparison](artifacts/decompilation/inkling-hard-64k.json) are recorded. Student LoRA training on Modal and paired 3-seed base/trained evaluations are pending.
 
 ## Acknowledgment
 

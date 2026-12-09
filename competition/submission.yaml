@@ -7,7 +7,7 @@
 # are. Section 7 also says which submission is judged.
 #
 # You submit by pushing your final code, with this file filled in, to your public fork before the cutoff,
-# Dec 10, 11:59 PM CET. Pull requests are not submissions, and nothing replies when you push. The judges
+# Dec 13, 11:59 PM PT (Dec 14, 7:59 AM UTC). Pull requests are not submissions, and nothing replies when you push. The judges
 # rerun and measure your submission after the cutoff.
 #
 # Nothing checks this file before then. Keep to the fields below and to the type of each value: a key this
@@ -23,18 +23,18 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "ft-inkling"
+track: "ft-meta"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal", "nebius", "openrouter"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Function-level x86-64 decompilation"
+title: "Function-level x86-64 decompilation with Muse-Glimmer-30B LoRA"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "A four-stage development evaluator compares recovered C with the original compiled function and scores recovery by topic and skill."
+description: "LoRA SFT of meta-models/Muse-Glimmer-30B on execution-verified GCC x86-64 disassembly with GLM-5.4 reasoning traces, evaluated on a frozen 80-function four-compiler-column execution benchmark including held-out Clang -O2 transfer."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -55,9 +55,9 @@ base_commit: "2e91de0e3aab1387d608845ecc3ec119c7924775"
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
   command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
-  gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  config: "competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml"        # path of the configuration it uses, if any
+  gpus: 2           # GPUs it needs, 1 to 8, on one node
+  hardware: "B200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: null     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -68,12 +68,12 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: "Recovered functions passing all cases at both optimization levels"        # what you measured, for example "tokens per second per GPU" or "task success"
+  metric: "Recovered functions passing all cases at both GCC -O0 and GCC -O2"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "functions"
   baseline: null    # headline number WITHOUT your change (base commit, or the base model)
   value: null       # the same WITH it
   repeats: null     # how many times you measured each side. At least 3.
-  seed: null
+  seed: 42
   conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
@@ -104,12 +104,12 @@ optimization:
 finetune:
   checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
+  recipe: "competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml"            # path of the Halo config you trained with
+  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=2 scripts/training/sft.py competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml"           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
   dataset_code: "competition/decompilation/build_sft.py"      # path of the code that generated it
   generated_with: ["OpenAI: GPT-6 (Codex)", "Nebius Token Factory: zai-org/GLM-5.4"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: 'python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-thinkingmachines/Inkling-2-Mini}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: 'python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-meta-models/Muse-Glimmer-30B}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'       # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "competition/decompilation/"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -120,7 +120,7 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: ""          # which partner platforms you used, and for what
+  used: "Modal (2x B200 LoRA SFT via competition/decompilation/modal_train_sft.py; training pending); Nebius Token Factory (zai-org/GLM-5.4 single-turn teacher trace collection, 535 delivered responses yielding 467 passing traces, estimated USD 22.40); OpenRouter (meta/muse-glimmer-30b development curriculum and frozen 320-prompt held-out baseline, USD 3.19 for heldout-v1)."          # which partner platforms you used, and for what
   url: ""           # where to look at what you built, for example a demo
   video: ""
 
@@ -156,14 +156,15 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: ["competition/artifacts/decompilation/hard-openrouter.json", "competition/artifacts/decompilation/inkling-hard-64k.json", "competition/artifacts/decompilation/glimmer-curriculum-16k.json", "competition/artifacts/decompilation/heldout-v1-freeze.json", "competition/artifacts/decompilation/heldout-v1-glimmer.json", "competition/artifacts/decompilation/gcc-sft-v1.json", "competition/artifacts/decompilation/glm54-sft-train.json", "competition/artifacts/decompilation/glm54-sft-train-per-prompt.csv", "competition/artifacts/decompilation/glm54-sft-train-64k.json", "competition/artifacts/decompilation/glm54-sft-train-64k-per-prompt.csv", "competition/artifacts/decompilation/glm54-sft-train-final.json"]       # paths with logs, traces or profiles
-agents: [{name: "Codex", model: "GPT-6"}]          # coding agents used: - {name: "Claude Code", model: "..."}
+agents: [{name: "Codex", model: "GPT-6"}, {name: "Antigravity", model: "Gemini 4 Neon"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
-limitations: "Frozen held-out function pool. Trained-model measurements and GCC-only post-training transfer are pending."     # free form: where it does not help, what it costs, what you did not test
+limitations: "Frozen held-out function pool; 8 of 467 gcc-O3 training traces exceed max_length=32768 on the Muse-Glimmer-30B tokenizer. Trained-model and paired 3-seed base/trained evaluations on Modal are pending."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
 extra:
-  model: "thinkingmachines/Inkling-2-Mini"
+  model: "meta-models/Muse-Glimmer-30B"
+  model_revision: "1297fd7dfeac4598948a5d15886968435c81c2b7"
   hard_scope: "24 new functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
   pilot_scope: "24 functions, 2 GCC optimization levels (-O0 and -O2), 48 prompts"
   curriculum_scope: "100 functions (24 pilot, 24 hard, 52 new), 200 prompts, 4 stages, 10 topics, 17 skills"
@@ -172,3 +173,4 @@ extra:
   sft_teacher: "Nebius GLM-5.4, 400 of 467 single-turn training prompts passed, estimated USD 16.62 from reported tokens."
   sft_teacher_recovery: "63 of 63 original cap hits recovered at 65,536 tokens for estimated USD 5.48. Combined SFT set covers 463 of 467 training prompts."
   sft_teacher_final: "467 unique passing traces across all 180 GCC training functions. Final four cost an estimated USD 0.30. Cumulative estimated USD 22.40."
+  sft_token_budget: "Muse-Glimmer-30B tokenizer: 4,159,556 total tokens (3,569,960 assistant); max_length=32768 retains 459/467 rows (98.3%)."

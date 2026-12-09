@@ -1,0 +1,82 @@
+# SFT — Muse Glimmer 30B LoRA on GCC-only x86-64 decompilation with GLM-5.4 reasoning traces.
+#
+# Hardware & parallelism:
+#   - 2x B200 (180 GB each) with Ulysses context_parallel_size=2 (CP=2 x DP=1): each GPU holds at most
+#     16,384 positions at max_length=32768. Muse Glimmer has 2 KV heads, capping CP at 2.
+#   - Exact Muse-Glimmer-30B tokenizer lengths over the 467 training traces: p50=6,744, p90=16,994,
+#     p95=24,043, max=47,513 (4,159,556 total tokens, 3,569,960 assistant tokens). max_length=32768 retains
+#     459/467 rows (98.3%), including 100% of gcc-O0 and gcc-O2; only 8 extreme gcc-O3 rows are dropped.
+#   - Scaling to 4x B200 (CP=2 x DP=2): pass --gradient_accumulation_steps=4 to keep the 8-conversation batch.
+#
+# Launch (from checkout root on a 2x B200 node, or via competition/decompilation/modal_train_sft.py):
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=2 \
+#     scripts/training/sft.py competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false               # Muse Glimmer's head scales and softcaps logits; matches shipped recipes
+
+# --- Dataset ---
+# Default points to the Modal Volume copy of gcc-decompilation-glm54-sft-v1/data/train.parquet.
+# Once published on Hugging Face, replace with "<user>/gcc-decompilation-glm54-sft-v1" and keep test_size
+# omitted so Halo preserves the authored 180-train / 20-validation source split.
+dataset:
+  - /mnt/halo/datasets/gcc-decompilation-glm54-sft-v1/data/train.parquet
+conversation_field: messages
+train_on_completions_only: true
+
+# --- Parallelism ---
+context_parallel_size: 2              # matches the release's 2 KV heads; validated with LoRA in agent-docs/models/muse-glimmer.md
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+# Language-model attention + MLP projections only (728 tensors); keeps vision tower and projector untouched.
+# The optional (original_attention\.)? group matches Ulysses CP's attention wrapper and saves clean hub paths.
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8        # 8 conversations (~67k tokens) per optimizer step, ~57 steps/epoch
+num_train_epochs: 3.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true                 # required by Ulysses CP; setting explicitly avoids runtime override warning
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 10
+weight_decay: 0.01
+max_grad_norm: 1.0
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 32768                     # 16,384 positions/GPU under CP=2; keeps 459/467 rows (98.3%)
+packing: false                        # CP rejects packing; batch size 1 avoids padding waste
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/sft-muse-glimmer-30b-decompilation-lora
+# validation.parquet stores reference C with reasoning_content=null, which is off-distribution for cross-entropy
+# eval_loss against to=self reasoning traces. Select checkpoints via execution grading on the 20 GCC val functions.
+eval_strategy: "no"
+save_strategy: epoch
+save_total_limit: 5
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+# Renders messages[1].reasoning_content as <|start|>assistant to=self<|message|>...<|eom|> followed by
+# <|start|>assistant to=user<|message|>...<|eot|>; Halo's segment_closer detects <|eom|> so both segments train.
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+assistant_message_template: "<|start|>assistant"

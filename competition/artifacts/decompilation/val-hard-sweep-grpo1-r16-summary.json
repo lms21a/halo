@@ -1,0 +1,690 @@
+{
+  "run_name": "muse-glimmer-30b-decompilation-offline-grpo-grpo1-r16-k4",
+  "modal_rollout_app": "ap-ZmKtzKyW7jK0E1R6g2Ueie",
+  "modal_train_app": "ap-94yL7qzpeO2qNBuaot75jf",
+  "modal_eval_app": "ap-ovrRukU08NyKGyoHKBuiSj",
+  "grpo_config": {
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "kl_beta": 0.05,
+    "loss_type": "grpo",
+    "advantage_method": "minmax",
+    "policy_gradient_formulation": "prob_weighted",
+    "lr": 3e-05,
+    "epochs": 2,
+    "steps": 72,
+    "mixed_groups": 146
+  },
+  "sampling": {
+    "temperature": 1.0,
+    "max_tokens": 16384,
+    "seed": 42
+  },
+  "checkpoints": {
+    "base-seed42": {
+      "checkpoint": "base",
+      "generation_combined": {
+        "model": "meta-models/Muse-Glimmer-30B",
+        "seed": 42,
+        "prompts": 108,
+        "stop": 79,
+        "length_capped": 29,
+        "empty_answer": 28,
+        "completion_tokens": 1068661,
+        "seconds": 372.2,
+        "tok_per_s": 2871.1,
+        "answers_file": "/mnt/halo/evals/val-hard-sweep-grpo1-r16/base-seed42-answers.jsonl"
+      },
+      "sft_validation": {
+        "trace_stats": {
+          "prompts": 60,
+          "stop": 53,
+          "length_capped": 7,
+          "empty_answer": 6,
+          "native_opener": 60,
+          "stopped_p50_tokens": 6078,
+          "stopped_p90_tokens": 11723
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 15,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 17,
+              "total": 20
+            }
+          },
+          "all_variants": {
+            "passed": 15,
+            "total": 20
+          },
+          "outcomes": {
+            "passed": 51,
+            "compile_error": 7,
+            "wrong_output": 2
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 3,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 7,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 7,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 6,
+              "total": 20
+            }
+          },
+          "outcomes": {
+            "compile_error": 39,
+            "passed": 20,
+            "wrong_output": 1
+          }
+        }
+      },
+      "hard_dev": {
+        "trace_stats": {
+          "prompts": 48,
+          "stop": 26,
+          "length_capped": 22,
+          "empty_answer": 22,
+          "native_opener": 48,
+          "stopped_p50_tokens": 9218,
+          "stopped_p90_tokens": 13794
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 3,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 12,
+              "total": 24
+            },
+            "O2": {
+              "passed": 5,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 17,
+            "compile_error": 22,
+            "wrong_output": 9
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 2,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 10,
+              "total": 24
+            },
+            "O2": {
+              "passed": 3,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 13,
+            "compile_error": 26,
+            "wrong_output": 9
+          }
+        }
+      }
+    },
+    "s18-seed42": {
+      "checkpoint": "checkpoint-18",
+      "generation_combined": {
+        "model": "s18",
+        "seed": 42,
+        "prompts": 108,
+        "stop": 86,
+        "length_capped": 22,
+        "empty_answer": 21,
+        "completion_tokens": 1025378,
+        "seconds": 439.6,
+        "tok_per_s": 2332.4,
+        "answers_file": "/mnt/halo/evals/val-hard-sweep-grpo1-r16/s18-seed42-answers.jsonl"
+      },
+      "sft_validation": {
+        "trace_stats": {
+          "prompts": 60,
+          "stop": 55,
+          "length_capped": 5,
+          "empty_answer": 5,
+          "native_opener": 60,
+          "stopped_p50_tokens": 6904,
+          "stopped_p90_tokens": 11109
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 16,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 16,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 17,
+              "total": 20
+            }
+          },
+          "all_variants": {
+            "passed": 14,
+            "total": 20
+          },
+          "outcomes": {
+            "passed": 50,
+            "wrong_output": 5,
+            "compile_error": 5
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 9,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 12,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 11,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 9,
+              "total": 20
+            }
+          },
+          "outcomes": {
+            "compile_error": 24,
+            "passed": 32,
+            "wrong_output": 4
+          }
+        }
+      },
+      "hard_dev": {
+        "trace_stats": {
+          "prompts": 48,
+          "stop": 31,
+          "length_capped": 17,
+          "empty_answer": 16,
+          "native_opener": 48,
+          "stopped_p50_tokens": 9810,
+          "stopped_p90_tokens": 13672
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 3,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 18,
+              "total": 24
+            },
+            "O2": {
+              "passed": 4,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 22,
+            "wrong_output": 9,
+            "compile_error": 17
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 2,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 18,
+              "total": 24
+            },
+            "O2": {
+              "passed": 3,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 21,
+            "compile_error": 18,
+            "wrong_output": 9
+          }
+        }
+      }
+    },
+    "s36-seed42": {
+      "checkpoint": "checkpoint-36",
+      "generation_combined": {
+        "model": "s36",
+        "seed": 42,
+        "prompts": 108,
+        "stop": 90,
+        "length_capped": 18,
+        "empty_answer": 16,
+        "completion_tokens": 984725,
+        "seconds": 426.4,
+        "tok_per_s": 2309.6,
+        "answers_file": "/mnt/halo/evals/val-hard-sweep-grpo1-r16/s36-seed42-answers.jsonl"
+      },
+      "sft_validation": {
+        "trace_stats": {
+          "prompts": 60,
+          "stop": 57,
+          "length_capped": 3,
+          "empty_answer": 2,
+          "native_opener": 60,
+          "stopped_p50_tokens": 6208,
+          "stopped_p90_tokens": 10229
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 17,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 19,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 17,
+              "total": 20
+            }
+          },
+          "all_variants": {
+            "passed": 17,
+            "total": 20
+          },
+          "outcomes": {
+            "passed": 53,
+            "wrong_output": 4,
+            "compile_error": 3
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 11,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 14,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 12,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 12,
+              "total": 20
+            }
+          },
+          "outcomes": {
+            "passed": 38,
+            "wrong_output": 2,
+            "compile_error": 20
+          }
+        }
+      },
+      "hard_dev": {
+        "trace_stats": {
+          "prompts": 48,
+          "stop": 33,
+          "length_capped": 15,
+          "empty_answer": 14,
+          "native_opener": 48,
+          "stopped_p50_tokens": 10457,
+          "stopped_p90_tokens": 13991
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 7,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 16,
+              "total": 24
+            },
+            "O2": {
+              "passed": 8,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 24,
+            "wrong_output": 8,
+            "compile_error": 16
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 7,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 14,
+              "total": 24
+            },
+            "O2": {
+              "passed": 8,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 22,
+            "compile_error": 19,
+            "wrong_output": 7
+          }
+        }
+      }
+    },
+    "s54-seed42": {
+      "checkpoint": "checkpoint-54",
+      "generation_combined": {
+        "model": "s54",
+        "seed": 42,
+        "prompts": 108,
+        "stop": 86,
+        "length_capped": 22,
+        "empty_answer": 21,
+        "completion_tokens": 1006327,
+        "seconds": 429.8,
+        "tok_per_s": 2341.3,
+        "answers_file": "/mnt/halo/evals/val-hard-sweep-grpo1-r16/s54-seed42-answers.jsonl"
+      },
+      "sft_validation": {
+        "trace_stats": {
+          "prompts": 60,
+          "stop": 53,
+          "length_capped": 7,
+          "empty_answer": 7,
+          "native_opener": 60,
+          "stopped_p50_tokens": 5992,
+          "stopped_p90_tokens": 10698
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 15,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 17,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 15,
+              "total": 20
+            }
+          },
+          "all_variants": {
+            "passed": 13,
+            "total": 20
+          },
+          "outcomes": {
+            "passed": 49,
+            "compile_error": 7,
+            "wrong_output": 4
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 8,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 11,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 12,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 9,
+              "total": 20
+            }
+          },
+          "outcomes": {
+            "passed": 32,
+            "compile_error": 25,
+            "wrong_output": 3
+          }
+        }
+      },
+      "hard_dev": {
+        "trace_stats": {
+          "prompts": 48,
+          "stop": 33,
+          "length_capped": 15,
+          "empty_answer": 14,
+          "native_opener": 48,
+          "stopped_p50_tokens": 9413,
+          "stopped_p90_tokens": 13336
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 8,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 20,
+              "total": 24
+            },
+            "O2": {
+              "passed": 8,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 28,
+            "compile_error": 15,
+            "wrong_output": 5
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 8,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 20,
+              "total": 24
+            },
+            "O2": {
+              "passed": 8,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 28,
+            "compile_error": 15,
+            "wrong_output": 5
+          }
+        }
+      }
+    },
+    "s72-seed42": {
+      "checkpoint": "checkpoint-72",
+      "generation_combined": {
+        "model": "s72",
+        "seed": 42,
+        "prompts": 108,
+        "stop": 93,
+        "length_capped": 15,
+        "empty_answer": 14,
+        "completion_tokens": 978690,
+        "seconds": 428.0,
+        "tok_per_s": 2286.5,
+        "answers_file": "/mnt/halo/evals/val-hard-sweep-grpo1-r16/s72-seed42-answers.jsonl"
+      },
+      "sft_validation": {
+        "trace_stats": {
+          "prompts": 60,
+          "stop": 58,
+          "length_capped": 2,
+          "empty_answer": 2,
+          "native_opener": 60,
+          "stopped_p50_tokens": 6140,
+          "stopped_p90_tokens": 11377
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 17,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 18,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 19,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 17,
+              "total": 20
+            }
+          },
+          "all_variants": {
+            "passed": 16,
+            "total": 20
+          },
+          "outcomes": {
+            "passed": 54,
+            "wrong_output": 4,
+            "compile_error": 2
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 8,
+            "total": 20
+          },
+          "by_level": {
+            "gcc-O0": {
+              "passed": 11,
+              "total": 20
+            },
+            "gcc-O2": {
+              "passed": 11,
+              "total": 20
+            },
+            "gcc-O3": {
+              "passed": 10,
+              "total": 20
+            }
+          },
+          "outcomes": {
+            "passed": 32,
+            "compile_error": 26,
+            "wrong_output": 2
+          }
+        }
+      },
+      "hard_dev": {
+        "trace_stats": {
+          "prompts": 48,
+          "stop": 35,
+          "length_capped": 13,
+          "empty_answer": 12,
+          "native_opener": 48,
+          "stopped_p50_tokens": 9271,
+          "stopped_p90_tokens": 15014
+        },
+        "first_c_block": {
+          "both_levels": {
+            "passed": 6,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 17,
+              "total": 24
+            },
+            "O2": {
+              "passed": 7,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "passed": 24,
+            "wrong_output": 11,
+            "compile_error": 13
+          }
+        },
+        "complete_response": {
+          "both_levels": {
+            "passed": 4,
+            "total": 24
+          },
+          "by_level": {
+            "O0": {
+              "passed": 15,
+              "total": 24
+            },
+            "O2": {
+              "passed": 6,
+              "total": 24
+            }
+          },
+          "outcomes": {
+            "compile_error": 16,
+            "passed": 21,
+            "wrong_output": 11
+          }
+        }
+      }
+    }
+  }
+}

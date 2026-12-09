@@ -1,0 +1,82 @@
+# Offline GRPO Round 2 (LoRA, KL-anchored) — Muse Glimmer 30B on pooled R1 (base K=4) + R2 (s36 K=6) rollouts.
+#
+# Pools the 146 mixed base groups (584 completions) from Round 1 with 132 fresh s36 frontier groups
+# (792 completions, including 20 newly cracked prompts that base went 0/4 on) = 278 mixed groups
+# (1,376 completions, 2.36x Round 1's training volume). Anchored to base Muse-Glimmer-30B via live
+# adapter-disabled k3 KL (kl_beta=0.05) to produce one clean r=16 PEFT adapter on pinned base weights.
+#
+# Launch on Modal (1x B200):
+#   MODAL_IMAGE_BUILDER_VERSION=2025.06 modal run competition/decompilation/modal_train_offline_grpo.py \
+#     --recipe competition/decompilation/muse-glimmer-30b-decompilation-offline-grpo-r2-lora.yaml \
+#     --run-name grpo2-r16-pooled
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false
+
+# --- Dataset ---
+dataset:
+  - /mnt/halo/datasets/offline-grpo-r1-r2-pooled/offline-grpo-train.jsonl
+test_size: 0.02
+
+# --- Offline GRPO Hyperparameters ---
+loss_type: grpo
+policy_gradient_formulation: prob_weighted
+advantage_method: minmax
+drop_degenerate_groups: true
+kl_beta: 0.05
+min_log_prob: -3.0
+initial_min_log_prob: -0.5
+use_chunked_grpo_logprobs: true
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16       # 16 completion rows per optimizer step (~84 steps/epoch)
+num_train_epochs: 1.5                 # ~126 steps; saves at 0.5 ep (42), 1.0 ep (84), 1.5 ep (126)
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 3.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 10
+max_grad_norm: 1.0
+seed: 42
+
+# --- Sequence Lengths ---
+max_prompt_length: 9216
+max_completion_length: 16384
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/offline-grpo-muse-glimmer-30b-decompilation-r2-lora
+eval_strategy: "no"
+save_strategy: steps
+save_steps: 42
+save_total_limit: 5
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Generation Callback ---
+generate_eval_examples: false
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true
+
+# --- Tokens & chat template ---
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true

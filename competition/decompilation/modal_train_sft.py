@@ -29,8 +29,8 @@ from pathlib import Path
 
 import modal
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 CHECKOUT_ROOT = "/opt/halo-checkout"
+REPO_ROOT = Path(__file__).resolve().parents[2] if modal.is_local() else Path(CHECKOUT_ROOT)
 VOLUME_NAME = os.environ.get("MODAL_HALO_VOLUME", "halo-decompilation-runs")
 GPU_SPEC = os.environ.get("MODAL_GPU", "B200")
 IMAGE_TAG = os.environ.get("MODAL_HALO_IMAGE", "public.ecr.aws/whitecircle/halo:blackwell-1.3.0")

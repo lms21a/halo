@@ -1,21 +1,24 @@
 # SFT — Muse Glimmer 30B LoRA on GCC-only x86-64 decompilation with GLM-5.4 reasoning traces.
 #
-# Hardware & parallelism:
-#   - 2x B200 (180 GB each) with Ulysses context_parallel_size=2 (CP=2 x DP=1): each GPU holds at most
-#     16,384 positions at max_length=32768. Muse Glimmer has 2 KV heads, capping CP at 2.
+# Hardware & cost efficiency (Modal):
+#   - 1x B200 (180 GB, $7.49/hr): most cost-efficient Modal setup for this corpus. B200 delivers ~2.3x
+#     H200 bf16 TFLOPS for 1.5x the hourly rate and fits max_length=32768 at batch size 1 without the
+#     2x GPU billing or Ulysses all-to-all overhead of CP=2.
 #   - Exact Muse-Glimmer-30B tokenizer lengths over the 467 training traces: p50=6,744, p90=16,994,
 #     p95=24,043, max=47,513 (4,159,556 total tokens, 3,569,960 assistant tokens). max_length=32768 retains
 #     459/467 rows (98.3%), including 100% of gcc-O0 and gcc-O2; only 8 extreme gcc-O3 rows are dropped.
-#   - Scaling to 4x B200 (CP=2 x DP=2): pass --gradient_accumulation_steps=4 to keep the 8-conversation batch.
+#   - Optional scale-out: MODAL_GPU=B200:2 with --context_parallel_size=2 (matches the 2 KV heads).
 #
-# Launch (from checkout root on a 2x B200 node, or via competition/decompilation/modal_train_sft.py):
-#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=2 \
-#     scripts/training/sft.py competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
+# Launch (from checkout root on 1x B200, or via competition/decompilation/modal_train_sft.py):
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py \
+#     competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
 
 # --- Model ---
 model_name_or_path: meta-models/Muse-Glimmer-30B
 model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
-use_liger_kernel: false               # Muse Glimmer's head scales and softcaps logits; matches shipped recipes
+# On muse_glimmer, Halo's LigerFamilySpec fuses cross-entropy only (no norm/MLP/RoPE swaps) and preserves
+# output_multiplier + 20*tanh(x/20) softcapping while avoiding extra fp32 loss buffers at 32k tokens.
+use_liger_kernel: true
 
 # --- Dataset ---
 # Default points to the Modal Volume copy of gcc-decompilation-glm54-sft-v1/data/train.parquet.
@@ -26,16 +29,13 @@ dataset:
 conversation_field: messages
 train_on_completions_only: true
 
-# --- Parallelism ---
-context_parallel_size: 2              # matches the release's 2 KV heads; validated with LoRA in agent-docs/models/muse-glimmer.md
-
 # --- LoRA ---
 use_peft: true
 lora_r: 64
 lora_alpha: 128
 lora_dropout: 0.0
 # Language-model attention + MLP projections only (728 tensors); keeps vision tower and projector untouched.
-# The optional (original_attention\.)? group matches Ulysses CP's attention wrapper and saves clean hub paths.
+# Keeps the optional (original_attention\.)? group so --context_parallel_size=2 works without editing the regex.
 lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
 
 # --- Training ---
@@ -45,7 +45,7 @@ gradient_accumulation_steps: 8        # 8 conversations (~67k tokens) per optimi
 num_train_epochs: 3.0
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
-  use_reentrant: true                 # required by Ulysses CP; setting explicitly avoids runtime override warning
+  use_reentrant: false                # matches shipped 1-GPU Muse Glimmer LoRA recipe
 learning_rate: 1.0e-04
 lr_scheduler_type: cosine
 warmup_steps: 10
@@ -54,8 +54,8 @@ max_grad_norm: 1.0
 seed: 42
 
 # --- Sequence Length & Packing ---
-max_length: 32768                     # 16,384 positions/GPU under CP=2; keeps 459/467 rows (98.3%)
-packing: false                        # CP rejects packing; batch size 1 avoids padding waste
+max_length: 32768                     # keeps 459/467 rows (98.3%); all gcc-O0 and gcc-O2 survive
+packing: false                        # batch size 1 has zero padding waste and avoids constant 32k peak memory
 
 # --- Output ---
 output_dir: /mnt/halo/checkpoints/sft-muse-glimmer-30b-decompilation-lora

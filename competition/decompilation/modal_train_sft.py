@@ -11,9 +11,13 @@ Setup (once):
     modal volume put halo-decompilation-runs \
       /path/to/gcc-decompilation-glm54-sft-v1 /datasets/gcc-decompilation-glm54-sft-v1
 
-Smoke run (2 steps) and full run (3 epochs) on 2x B200:
+Smoke run (2 steps) and full run (3 epochs) on 1x B200 (default, lowest total cost):
     modal run competition/decompilation/modal_train_sft.py --max-steps 2 --run-name smoke
     modal run competition/decompilation/modal_train_sft.py --run-name run1
+
+Optional 2x B200 CP=2 scale-out:
+    MODAL_GPU=B200:2 modal run competition/decompilation/modal_train_sft.py \
+      --context-parallel-size 2 --run-name run1-cp2
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ import modal
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHECKOUT_ROOT = "/opt/halo-checkout"
 VOLUME_NAME = os.environ.get("MODAL_HALO_VOLUME", "halo-decompilation-runs")
-GPU_SPEC = os.environ.get("MODAL_GPU", "B200:2")
+GPU_SPEC = os.environ.get("MODAL_GPU", "B200")
 IMAGE_TAG = os.environ.get("MODAL_HALO_IMAGE", "public.ecr.aws/whitecircle/halo:blackwell-1.3.0")
 DEFAULT_RECIPE = "competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml"
 IGNORE_PATTERNS = ["**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**", "**/.ruff_cache/**"]
@@ -132,6 +136,7 @@ def train_sft(
     learning_rate: float = 0.0,
     gradient_accumulation_steps: int = 0,
     max_length: int = 0,
+    context_parallel_size: int = 0,
     seed: int = -1,
     report_to: str = "",
     overwrite_output_dir: bool = False,
@@ -148,9 +153,9 @@ def train_sft(
     _verify_local_dataset(effective_config)
 
     nproc = _gpu_count(GPU_SPEC)
+    launcher = ["python"] if nproc == 1 else ["torchrun", f"--nproc_per_node={nproc}"]
     command = [
-        "torchrun",
-        f"--nproc_per_node={nproc}",
+        *launcher,
         "scripts/training/sft.py",
         str(effective_config),
         f"--output_dir={output_dir}",
@@ -165,6 +170,8 @@ def train_sft(
         command.append(f"--gradient_accumulation_steps={gradient_accumulation_steps}")
     if max_length > 0:
         command.append(f"--max_length={max_length}")
+    if context_parallel_size > 1:
+        command.append(f"--context_parallel_size={context_parallel_size}")
     if seed >= 0:
         command.append(f"--seed={seed}")
     if report_to:
@@ -211,6 +218,7 @@ def main(
     learning_rate: float = 0.0,
     gradient_accumulation_steps: int = 0,
     max_length: int = 0,
+    context_parallel_size: int = 0,
     seed: int = -1,
     report_to: str = "",
     overwrite_output_dir: bool = False,
@@ -224,6 +232,7 @@ def main(
         learning_rate=learning_rate,
         gradient_accumulation_steps=gradient_accumulation_steps,
         max_length=max_length,
+        context_parallel_size=context_parallel_size,
         seed=seed,
         report_to=report_to,
         overwrite_output_dir=overwrite_output_dir,

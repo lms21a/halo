@@ -4,11 +4,11 @@ This project enters `ft-meta` with `meta-models/Muse-Glimmer-30B` (revision `129
 
 ## Training
 
-The [LoRA SFT recipe](decompilation/muse-glimmer-30b-decompilation-lora.yaml) trains adapters on the language model's attention and MLP projections over the [GCC-only SFT pilot](decompilation/SFT-DATA.md) (180 training functions, 20 validation functions). GLM-5.4 on Nebius Token Factory produced 467 single-turn, execution-graded reasoning traces covering all 180 training functions (`$22.40` estimated total across the [initial run](artifacts/decompilation/glm54-sft-train.json), [64k cap recovery](artifacts/decompilation/glm54-sft-train-64k.json) and [final four prompts](artifacts/decompilation/glm54-sft-train-final.json)). Under `muse-glimmer-reasoning-effort.jinja` and Halo's `<|eom|>` completion masking, both `to=self` reasoning and `to=user` C receive loss. At `max_length: 32768` on 2x B200 (`context_parallel_size: 2`), 459 of 467 training rows (98.3%) fit; 8 `gcc-O3` rows exceed the limit. [modal_train_sft.py](decompilation/modal_train_sft.py) mounts this `competition`-branch checkout onto `halo:blackwell-1.3.0` on Modal.
+The [LoRA SFT recipe](decompilation/muse-glimmer-30b-decompilation-lora.yaml) trains adapters on the language model's attention and MLP projections over the [GCC-only SFT pilot](decompilation/SFT-DATA.md) (180 training functions, 20 validation functions). GLM-5.4 on Nebius Token Factory produced 467 single-turn, execution-graded reasoning traces covering all 180 training functions (`$22.40` estimated total across the [initial run](artifacts/decompilation/glm54-sft-train.json), [64k cap recovery](artifacts/decompilation/glm54-sft-train-64k.json) and [final four prompts](artifacts/decompilation/glm54-sft-train-final.json)). Under `muse-glimmer-reasoning-effort.jinja` and Halo's `<|eom|>` completion masking, both `to=self` reasoning and `to=user` C receive loss. At `max_length: 32768` on 1x B200 with Liger cross-entropy, 459 of 467 training rows (98.3%) fit; 8 `gcc-O3` rows exceed the limit. [modal_train_sft.py](decompilation/modal_train_sft.py) mounts this `competition`-branch checkout onto `halo:blackwell-1.3.0` on Modal.
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=2 \
-  scripts/training/sft.py competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py \
+  competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
 ```
 
 ## Evaluation

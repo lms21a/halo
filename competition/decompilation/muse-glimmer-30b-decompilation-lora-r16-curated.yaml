@@ -1,0 +1,75 @@
+# SFT (run2) — Muse Glimmer 30B right-sized LoRA (r=16) on curated GCC-only x86-64 decompilation traces.
+#
+# Design changes vs run1 (muse-glimmer-30b-decompilation-lora.yaml) from run1 validation diagnostics +
+# "LoRA Without Regret" (Thinking Machines Lab):
+#   1. Curated dataset (355/467 rows, 171/180 functions, 2.01M assistant tokens, max_full=20,761):
+#      filters out overlong traces (>13,312 Muse-Glimmer assistant tokens, keeping >=3k headroom below
+#      the 16,384 eval cap) and broken-English telegraphic traces ("We need analyze...").
+#   2. Right-sized LoRA capacity for ~2.0M tokens on a 30B model: lora_r=16, lora_alpha=32, lora_dropout=0.05
+#      (95.8M trainable params across all 52 layers x 7 LM projections — ~48 params per supervised token,
+#      avoiding run1's 383M-param over-perturbation while preserving full MLP+Attention coverage).
+#   3. Stabilized optimization: learning_rate=3e-5 (3.3x gentler than run1's 1e-4 at eff_bs=8, where
+#      grad_norm spiked to 31.0 and shattered epoch 1), warmup_steps=15, 4 epochs (~180 steps).
+#
+# Launch on Modal (1x B200):
+#   MODAL_IMAGE_BUILDER_VERSION=2025.06 modal run competition/decompilation/modal_train_sft.py \
+#     --recipe competition/decompilation/muse-glimmer-30b-decompilation-lora-r16-curated.yaml \
+#     --dataset /mnt/halo/datasets/gcc-decompilation-glm54-sft-v1-curated/train.parquet \
+#     --run-name run2-r16-curated
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: true
+
+# --- Dataset ---
+dataset:
+  - /mnt/halo/datasets/gcc-decompilation-glm54-sft-v1-curated/train.parquet
+conversation_field: messages
+train_on_completions_only: true
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8        # 8 conversations (~54k tokens) per optimizer step, ~45 steps/epoch
+num_train_epochs: 4.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 3.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 15
+weight_decay: 0.01
+max_grad_norm: 1.0
+seed: 42
+
+# --- Sequence Length & Packing ---
+max_length: 24576                     # retains 355/355 (100%) curated rows (max rendered length 20,761)
+packing: false
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/sft-muse-glimmer-30b-decompilation-lora-r16-curated
+eval_strategy: "no"
+save_strategy: epoch
+save_total_limit: 5
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+assistant_message_template: "<|start|>assistant"

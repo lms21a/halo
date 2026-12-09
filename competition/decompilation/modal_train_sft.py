@@ -58,6 +58,8 @@ volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True, version=2)
 image = (
     modal.Image.from_registry(IMAGE_TAG)
     .entrypoint([])
+    # Remove the image's editable Halo 1.3.0 install (whose .pth meta-path finder overrides PYTHONPATH).
+    .run_commands("pip uninstall -y halo")
     .env(
         {
             "PYTHONPATH": CHECKOUT_ROOT,

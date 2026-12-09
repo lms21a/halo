@@ -96,8 +96,8 @@ def _verify_checkout_import() -> None:
     resolved = Path(halo.__file__).resolve()
     if not resolved.is_relative_to(Path(CHECKOUT_ROOT)):
         raise RuntimeError(f"Expected halo from {CHECKOUT_ROOT}, got {resolved}")
-    if "muse_glimmer" not in ULYSSES_ATTENTION_MAP:
-        raise RuntimeError("Mounted Halo checkout is missing muse_glimmer CP support")
+    if "MuseGlimmerTextAttention" not in ULYSSES_ATTENTION_MAP:
+        raise RuntimeError("Mounted Halo checkout is missing MuseGlimmerTextAttention support")
 
 
 def _write_effective_config(recipe_path: Path, dataset: str, destination: Path) -> Path:

@@ -50,7 +50,10 @@ volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True, version=2)
 vllm_image = (
     modal.Image.from_registry(VLLM_IMAGE_TAG)
     .entrypoint([])
-    .run_commands(f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'")
+    .run_commands(
+        'command -v python >/dev/null 2>&1 || ln -s "$(command -v python3)" /usr/local/bin/python',
+        f"python3 -m pip install --no-cache-dir 'modal=={modal.__version__}'",
+    )
     .env(
         {
             "VLLM_SERVER_DEV_MODE": "0",

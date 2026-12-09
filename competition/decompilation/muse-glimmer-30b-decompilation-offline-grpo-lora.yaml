@@ -1,0 +1,81 @@
+# Offline GRPO (LoRA, KL-anchored) — Muse Glimmer 30B on on-policy GCC decompilation rollouts (1x B200).
+#
+# Built after run1/run2 proved that off-policy GLM-5.4 reasoning SFT overwrites Muse-Glimmer-30B's native
+# RL-trained to=self reasoning distribution. This config trains strictly on Muse-Glimmer's own K=4
+# execution-verified rollouts on the 180 GCC train functions (467 prompts), keeping mixed pass/fail
+# groups only (+1.0 pass, 0.0 fail, -0.25 length-capped), anchored to the base model via live adapter-
+# disabled k3 KL (kl_beta=0.05) and LoRA r=16 (matching "LoRA Without Regret" for policy-gradient RL).
+#
+# Launch on Modal (1x B200):
+#   MODAL_IMAGE_BUILDER_VERSION=2025.06 modal run competition/decompilation/modal_train_offline_grpo.py \
+#     --run-name grpo1-r16-k4
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false               # OfflineGRPOTrainer uses chunked log-probs with MuseHeadTransform
+
+# --- Dataset ---
+dataset:
+  - /mnt/halo/datasets/offline-grpo-base-k4/offline-grpo-train.jsonl
+test_size: 0.02
+
+# --- Offline GRPO Hyperparameters ---
+loss_type: grpo                       # equal row weight per completion regardless of length (avoids 16k-cap length bias)
+policy_gradient_formulation: prob_weighted
+advantage_method: minmax              # maps +1.0 -> +1.0, 0.0 -> -0.6/-1.0, -0.25 -> -1.0
+drop_degenerate_groups: true
+kl_beta: 0.05                         # live adapter-disabled k3 KL anchor to base Muse-Glimmer-30B
+min_log_prob: -3.0
+initial_min_log_prob: -0.5            # linear ramp -0.5 -> -3.0 on negative-advantage tokens
+use_chunked_grpo_logprobs: true       # vocab-chunked softmax over 202k vocab; fits 16k completions on 1x B200
+
+# --- LoRA ---
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16       # 16 completion rows (= 4 groups of K=4) per optimizer step
+num_train_epochs: 2.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-05                # 4x FullFT offline-GRPO LR (5e-6) for r=16 LoRA with KL anchor
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 10
+max_grad_norm: 1.0
+seed: 42
+
+# --- Sequence Lengths ---
+max_prompt_length: 9216               # retains 467/467 (100%) GCC train prompts (max 8,943 tokens)
+max_completion_length: 16384          # matches eval cap; truncates length-capped traces without EOS
+
+# --- Output ---
+output_dir: /mnt/halo/checkpoints/offline-grpo-muse-glimmer-30b-decompilation-lora
+eval_strategy: "no"
+save_strategy: epoch
+save_total_limit: 5
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Generation Callback ---
+generate_eval_examples: false
+
+# --- Data ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true
+
+# --- Tokens & chat template ---
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true

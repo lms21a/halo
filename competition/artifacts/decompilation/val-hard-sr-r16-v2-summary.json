@@ -1,0 +1,120 @@
+{
+  "run_name": "muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2",
+  "modal_eval_app": "ap-U5X9QRUuYHasgkNizwKChh",
+  "seeds": [
+    42,
+    43
+  ],
+  "sampling": {
+    "temperature": 1.0,
+    "max_tokens": 16384
+  },
+  "models": {
+    "sr10": {
+      "checkpoint": "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2/checkpoint-10",
+      "per_seed": {
+        "42": {
+          "val_both": 14,
+          "val_pass": 50,
+          "val_raw": 25,
+          "val_cap": 6,
+          "hard_both": 5,
+          "hard_o0": 16,
+          "hard_o2": 6,
+          "hard_pass": 22,
+          "hard_raw": 21,
+          "hard_cap": 16,
+          "tot_both": 19,
+          "tot_pass": 72,
+          "tot_raw": 46,
+          "tot_cap": 22
+        },
+        "43": {
+          "val_both": 16,
+          "val_pass": 55,
+          "val_raw": 30,
+          "val_cap": 2,
+          "hard_both": 4,
+          "hard_o0": 16,
+          "hard_o2": 5,
+          "hard_pass": 21,
+          "hard_raw": 18,
+          "hard_cap": 17,
+          "tot_both": 20,
+          "tot_pass": 76,
+          "tot_raw": 48,
+          "tot_cap": 19
+        }
+      },
+      "mean_2seed_42_43": {
+        "val_both": 15,
+        "val_pass": 52.5,
+        "val_raw": 27.5,
+        "val_cap": 4,
+        "hard_both": 4.5,
+        "hard_o0": 16,
+        "hard_o2": 5.5,
+        "hard_pass": 21.5,
+        "hard_raw": 19.5,
+        "hard_cap": 16.5,
+        "tot_both": 19.5,
+        "tot_pass": 74,
+        "tot_raw": 47,
+        "tot_cap": 20.5
+      }
+    },
+    "sr20": {
+      "checkpoint": "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2/checkpoint-20",
+      "per_seed": {
+        "42": {
+          "val_both": 16,
+          "val_pass": 53,
+          "val_raw": 27,
+          "val_cap": 5,
+          "hard_both": 4,
+          "hard_o0": 18,
+          "hard_o2": 5,
+          "hard_pass": 23,
+          "hard_raw": 21,
+          "hard_cap": 17,
+          "tot_both": 20,
+          "tot_pass": 76,
+          "tot_raw": 48,
+          "tot_cap": 22
+        },
+        "43": {
+          "val_both": 17,
+          "val_pass": 56,
+          "val_raw": 28,
+          "val_cap": 2,
+          "hard_both": 4,
+          "hard_o0": 19,
+          "hard_o2": 5,
+          "hard_pass": 24,
+          "hard_raw": 22,
+          "hard_cap": 17,
+          "tot_both": 21,
+          "tot_pass": 80,
+          "tot_raw": 50,
+          "tot_cap": 19
+        }
+      },
+      "mean_2seed_42_43": {
+        "val_both": 16.5,
+        "val_pass": 54.5,
+        "val_raw": 27.5,
+        "val_cap": 3.5,
+        "hard_both": 4,
+        "hard_o0": 18.5,
+        "hard_o2": 5,
+        "hard_pass": 23.5,
+        "hard_raw": 21.5,
+        "hard_cap": 17,
+        "tot_both": 20.5,
+        "tot_pass": 78,
+        "tot_raw": 49,
+        "tot_cap": 20.5
+      }
+    }
+  }
+}

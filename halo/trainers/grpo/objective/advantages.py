@@ -1,6 +1,6 @@
-"""Group-relative advantages for GRPO. Pure functions over a rank-local reward tensor (``RepeatSampler`` keeps a
-prompt's completions on one rank); only ``scale_rewards="batch"``, the non-finite check and MaxRL's non-negative check
-agree across ranks."""
+"""Group-relative and batch-centered advantages for GRPO. Group advantages run over rank-local groups (``RepeatSampler``
+keeps a prompt's completions on one rank); batch centering, ``scale_rewards="batch"``, the non-finite check and
+MaxRL's non-negative check agree across ranks."""
 
 from collections.abc import Callable
 from typing import Literal
@@ -208,6 +208,46 @@ def group_relative_advantages(
             advantages = advantages / (group_std.expand_as(grouped).flatten().clamp_min(std_floor) + STD_EPS)
         # num_generations == 1: singleton groups have advantage 0; leave unscaled rather than /NaN.
 
+    _verify_finite(rewards, advantages)
+    return advantages
+
+
+def batch_centered_advantages(
+    rewards: torch.Tensor,
+    scale_rewards: str | bool | None,
+    valid_mask: torch.Tensor | None = None,
+    already_gathered: bool = False,
+    std_floor: float = 0.0,
+) -> torch.Tensor:
+    """COLLECTIVE unless ``already_gathered``. Subtract the global valid-episode batch mean computed in float64
+    (StableReinforce / FlashREINFORCE baseline), optionally scaling by the global valid-episode std with ``std_floor``.
+    Invalid rows receive advantage 0. Raises on ``scale_rewards="group"`` or any non-finite reward or advantage."""
+    if scale_rewards == "group":
+        raise ValueError(
+            "batch_centered_advantages cannot use scale_rewards='group' (no per-prompt group std exists); "
+            "set scale_rewards to 'none' or 'batch'."
+        )
+    local_valid = None if valid_mask is None else valid_mask.to(torch.bool)
+    batch_rewards = rewards if already_gathered else gather(rewards)
+    if local_valid is not None:
+        batch_valid = local_valid if already_gathered else gather(local_valid)
+        active = batch_rewards[batch_valid]
+    else:
+        active = batch_rewards
+    if active.numel() > 0:
+        mean = active.double().mean().to(rewards.dtype)
+    else:
+        mean = torch.zeros((), dtype=rewards.dtype, device=rewards.device)
+    advantages = rewards - mean
+    if scales_rewards(scale_rewards):
+        std = (
+            active.double().std().to(rewards.dtype)
+            if active.numel() > 1
+            else torch.zeros((), dtype=rewards.dtype, device=rewards.device)
+        )
+        advantages = advantages / (std.clamp_min(std_floor) + STD_EPS)
+    if local_valid is not None:
+        advantages = torch.where(local_valid, advantages, torch.zeros_like(advantages))
     _verify_finite(rewards, advantages)
     return advantages
 

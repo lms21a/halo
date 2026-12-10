@@ -8,7 +8,7 @@ import torch
 
 from halo.configs.grpo import ScoreCenteringConfig
 from halo.trainers.grpo.environmental.environmental_rules import reject_unsupported_score_centering_loss
-from halo.trainers.grpo.objective.logratio import SAMPLER_CERTAIN_LOGPROB
+from halo.trainers.grpo.objective.logratio import SAMPLER_CERTAIN_LOGPROB, sampled_action_kl
 from halo.trainers.grpo.objective.loss_inputs import IS_SAMPLING_LOGPS_KEY
 from halo.trainers.grpo.objective.score_centering import (
     TOPK_IDS_KEY,
@@ -125,10 +125,17 @@ class ScoreCenteringMixin:
             mis_low=config.mis_low,
             mis_high=config.mis_high,
         )
-        self._record_centering(batch, metrics, active)
+        self._record_centering(batch, metrics, active, lp_y, sampler_y)
         return lp_y.detach() + (centered - centered.detach())
 
-    def _record_centering(self, batch: Mapping, metrics: ScoreCenteringMetrics, active: torch.Tensor) -> None:
+    def _record_centering(
+        self,
+        batch: Mapping,
+        metrics: ScoreCenteringMetrics,
+        active: torch.Tensor,
+        lp_y: torch.Tensor,
+        sampler_y: torch.Tensor,
+    ) -> None:
         """This micro-batch's sums over the loss tokens that were centered, and their share of the loss tokens, on the
         device until the round's flush."""
         loss_mask = effective_loss_mask(batch).bool()
@@ -137,5 +144,10 @@ class ScoreCenteringMixin:
         world = self._centering_metrics
         world.fraction(f"{_METRIC_PREFIX}/active_frac", count, loss_mask.sum())
         world.fraction(f"{_METRIC_PREFIX}/weight_zero_frac", (centered & (metrics.weight == 0)).sum(), count)
+        world.effective_sample_frac(f"{_METRIC_PREFIX}/weight_ess_frac", metrics.weight, centered)
+        bernoulli_kl = sampled_action_kl(sampler_y, lp_y)
+        world.fraction(f"{_METRIC_PREFIX}/bernoulli_kl_mean", torch.where(centered, bernoulli_kl, 0.0).sum(), count)
+        log_ratio = (lp_y.detach() - sampler_y).double()
+        world.fraction(f"{_METRIC_PREFIX}/logratio_mean", torch.where(centered, log_ratio, 0.0).sum(), count)
         for name, value in metrics.as_log_dict().items():
             world.fraction(f"{_METRIC_PREFIX}/{name}_mean", torch.where(centered, value.double(), 0.0).sum(), count)

@@ -1,13 +1,60 @@
 """Field bundles the GRPO argument and config dataclasses mix in; a subclass re-declares one to change its default."""
 
+import os
 from dataclasses import dataclass, field, fields, make_dataclass
 from typing import ClassVar, Literal, get_args
+
+from trl import GRPOConfig
 
 from halo.config_validation import ValidatedConfig, differs_from_default, present, require_finite, require_int
 from halo.models.fp8_rollout import RolloutWeightPrecision
 
 _RLRRMode = Literal["hrr", "prr"]
+AdvantageBaseline = Literal["group", "batch"]
 ScoreCenteringWeights = Literal["none", "tis", "mis"]
+ScoreCenteringEstimator = Literal["topk", "sampled"]
+
+
+@dataclass
+class HaloGRPOConfig(GRPOConfig):
+    """``GRPOConfig`` admitting ``num_generations == 1`` for batch-centered baselines (``advantage_baseline: 'batch'``);
+    the trainers and scripts still refuse ``num_generations < 2`` under group-relative advantages."""
+
+    def __post_init__(self):
+        if self.num_generations != 1 or (
+            self.generation_batch_size is not None and self.steps_per_generation is not None
+        ):
+            super().__post_init__()
+            return
+        if self.generation_batch_size is not None:
+            proxy_gen = self.generation_batch_size
+        else:
+            steps = (
+                self.steps_per_generation
+                if self.steps_per_generation is not None
+                else self.gradient_accumulation_steps
+            )
+            local_gen = self.per_device_train_batch_size * steps
+            proxy_gen = local_gen if local_gen >= 2 else int(os.environ.get("WORLD_SIZE", "1"))
+        if proxy_gen < 2:
+            raise ValueError(
+                f"num_generations=1 requires a global generation_batch_size of at least 2 (got {proxy_gen}): "
+                "a batch-centered baseline needs at least two rollouts per update."
+            )
+        saved_eval = self.num_generations_eval
+        self.num_generations = proxy_gen
+        if saved_eval is None:
+            self.num_generations_eval = 1
+        try:
+            super().__post_init__()
+        finally:
+            self.num_generations = 1
+            self.num_generations_eval = saved_eval
+        if self.generation_batch_size < 2:
+            raise ValueError(
+                f"num_generations=1 requires a global generation_batch_size of at least 2 "
+                f"(got {self.generation_batch_size}): a batch-centered baseline needs at least two rollouts per update."
+            )
 
 
 def rlrr_arg_name(config_field: str) -> str:
@@ -131,6 +178,16 @@ class AdvantageShapingArguments(ValidatedConfig):
     """Reward scaling, MaxRL, the degenerate-group drop and token-mass balance of the online and environmental GRPO
     advantages; the environmental config re-declares ``drop_degenerate_groups`` on by default."""
 
+    advantage_baseline: AdvantageBaseline = field(
+        default="group",
+        metadata={
+            "help": "Baseline subtracted from each rollout's reward: 'group' (default GRPO per-prompt mean over "
+            "num_generations >= 2 rollouts) or 'batch' (StableReinforce / FlashREINFORCE global batch mean over all "
+            "valid rollouts in the generation round, admitting num_generations: 1). Refused with group-only options "
+            "(drop_degenerate_groups, scale_rewards: 'group', use_maxrl, use_rlrr). "
+            "See agent-docs/training-methods/async-grpo/objective.md#advantages."
+        },
+    )
     use_maxrl: bool = field(
         default=False,
         metadata={
@@ -171,6 +228,10 @@ class AdvantageShapingArguments(ValidatedConfig):
     def _validate_fields(self) -> None:
         """A negative or NaN std floor fails silently: ``max(std, floor)`` becomes a no-op or a batch-wide NaN."""
         super()._validate_fields()
+        if self.advantage_baseline not in get_args(AdvantageBaseline):
+            raise ValueError(
+                f"advantage_baseline must be one of {get_args(AdvantageBaseline)}, got {self.advantage_baseline!r}"
+            )
         require_finite(
             type(self).__name__, ge=0, why=" (0 = off)", scale_rewards_std_floor=self.scale_rewards_std_floor
         )

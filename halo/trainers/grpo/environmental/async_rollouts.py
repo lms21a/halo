@@ -156,7 +156,9 @@ class AsyncRolloutMixin:
             backend=config.rollout_backend,
             connection_timeout=config.rollout_connection_timeout,
         )
-        self._pushes_base = pushes_base(self.model, adapter_sync=True)
+        self._pushes_base = pushes_base(
+            self.model, adapter_sync=True, skip_base_push=config.rollout_adapter_skip_base_push
+        )
         self._adapter_versions = AdapterVersions()
         self._adapter_routes = AdapterRoutes(resolve_weight_sync_client(config.rollout_backend).is_adapter_missing)
         self._adapter_sync = AdapterSync(
@@ -166,6 +168,7 @@ class AsyncRolloutMixin:
             resolve_launch_base(self.model, config),
             base_refusal=base_push_refusal(self.model),
             adapter_dir=config.rollout_adapter_dir,
+            skip_base_push=config.rollout_adapter_skip_base_push,
         )
 
     def _init_async_components(self):

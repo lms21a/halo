@@ -2,10 +2,8 @@
 """RLVR online GRPO against a vLLM server, scored by the config's ``rewards`` terms. Modes: EP, TP, ETP (no CP); the
 rollout server takes its own GPUs, so size the launch to the remaining ones."""
 
-from trl import GRPOConfig
-
 from halo.config_validation import reject_non_default_args, reject_unsupported_args
-from halo.configs.grpo import RLRRArguments
+from halo.configs.grpo import HaloGRPOConfig, RLRRArguments
 from halo.configs.grpo_online import OnlineGRPOScriptArguments
 from halo.configs.parallelism_arguments import ParallelismArguments
 from halo.configs.script_arguments import ModelArguments
@@ -52,6 +50,7 @@ from halo.rewards.graders.verifiable import RLVR_GRADERS
 from halo.rewards.trl_reward_functions import ScorerRewardFunction, build_trl_reward_functions
 from halo.runtime.collectives import barrier
 from halo.trainers.distillation.sdpg import DistributedSDPGTrainer
+from halo.trainers.grpo.grpo_rules import reject_invalid_advantage_baseline
 from halo.trainers.grpo.online import DistributedOnlineGRPOTrainer
 from halo.trainers.grpo.rollout.engine_preflight import (
     ServerRequirements,
@@ -105,7 +104,7 @@ def build_rlvr_row_fn(args: OnlineGRPOScriptArguments, tokenizer):
 
 def main():
     args, grpo_config, model_config, dist_args = parse_script_args(
-        OnlineGRPOScriptArguments, GRPOConfig, ModelArguments, ParallelismArguments
+        OnlineGRPOScriptArguments, HaloGRPOConfig, ModelArguments, ParallelismArguments
     )
 
     # The weight sync forwards names verbatim, and the text-only sibling's model.layers.* would miss the multimodal
@@ -130,6 +129,14 @@ def main():
         row_sources=(args,),
     )
     parallelism_config = context.parallelism_config
+    reject_invalid_advantage_baseline(
+        args.advantage_baseline,
+        grpo_config,
+        drop_degenerate_groups=args.drop_degenerate_groups,
+        use_maxrl=args.use_maxrl,
+        use_rlrr=args.use_rlrr,
+        dp_world_size=parallelism_config.data_parallel_size,
+    )
 
     # The family's verdict, before the datasets, the load and the server preflights it would pay for first.
     checkpoint_config, _ = probe_checkpoint(
@@ -287,6 +294,7 @@ def main():
         callbacks=callbacks,
         **distributed_trainer_kwargs(args, parallelism_config, dataset_presharded=dataset_presharded),
         rlrr_config=args.build_rlrr_config(),
+        advantage_baseline=args.advantage_baseline,
         drop_degenerate_groups=args.drop_degenerate_groups,
         scale_rewards_std_floor=args.scale_rewards_std_floor,
         use_maxrl=args.use_maxrl,

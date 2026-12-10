@@ -48,26 +48,42 @@ _ROLLOUT_SERVER_KEYS = frozenset({"url", "group_port", "group_host", "node"})
 class ISRMaskConfig:
     """Mask/veto stages on the truncated IS ratio, all off by default: the geometric-mean band (set both ends) masks a
     trajectory whose ``exp(mean log-ratio)`` over corrected tokens leaves it, the veto one with any corrected token's
-    ratio below ``veto_min``, and OPSM (``opsm_delta``) a negative-advantage one past that many nats."""
+    ratio below ``veto_min``, ``mis_low``/``mis_high`` (set both ends) masks tokens whose raw ratio leaves that band,
+    ``bernoulli_kl_delta`` masks a trajectory whose mean per-token Bernoulli KL exceeds that bound (FlashREINFORCE),
+    and OPSM (``opsm_delta``) a negative-advantage one past that many nats."""
 
     geo_band_min: float | None = None
     geo_band_max: float | None = None
     veto_min: float | None = None
     opsm_delta: float | None = None
+    mis_low: float | None = None
+    mis_high: float | None = None
+    bernoulli_kl_delta: float | None = None
 
     def __post_init__(self):
         lo, hi = self.geo_band_min, self.geo_band_max
         if (lo is None) != (hi is None):
             raise ValueError("isr_geo_band_min and isr_geo_band_max must be set together")
+        mis_lo, mis_hi = self.mis_low, self.mis_high
+        if (mis_lo is None) != (mis_hi is None):
+            raise ValueError("isr_mis_low and isr_mis_high must be set together")
         owner = type(self).__name__
         require_finite(owner, gt=0, lt=1, **present(isr_geo_band_min=lo, isr_veto_min=self.veto_min))
         require_finite(owner, gt=1, **present(isr_geo_band_max=hi))
         require_finite(owner, gt=0, **present(isr_opsm_delta=self.opsm_delta))
+        require_finite(owner, gt=0, le=1, **present(isr_mis_low=mis_lo))
+        require_finite(owner, ge=1, **present(isr_mis_high=mis_hi))
+        require_finite(owner, ge=0, **present(isr_bernoulli_kl_delta=self.bernoulli_kl_delta))
 
     @property
     def any_mask_active(self) -> bool:
-        """A stage :func:`apply_is_masks` applies (the geometric band or the veto) is set."""
-        return self.geo_band_min is not None or self.veto_min is not None
+        """A stage :func:`apply_is_masks` applies (geometric band, veto, token MIS or Bernoulli KL gate) is set."""
+        return (
+            self.geo_band_min is not None
+            or self.veto_min is not None
+            or self.mis_low is not None
+            or self.bernoulli_kl_delta is not None
+        )
 
     @property
     def any_stage_active(self) -> bool:
@@ -75,9 +91,10 @@ class ISRMaskConfig:
 
     @property
     def sums_sequence_logratio(self) -> bool:
-        """A stage reads the log-ratio summed over a trajectory (the band and OPSM); the veto reads single tokens. The
-        sampler-logprob preflight holds such a run to engine log-probs not renormalized over the sampler's cut."""
-        return self.geo_band_min is not None or self.opsm_delta is not None
+        """A stage reads the log-ratio or Bernoulli KL aggregated over a trajectory (the band, OPSM or Bernoulli KL);
+        the veto and token MIS read single tokens. The sampler-logprob preflight holds such a run to engine log-probs
+        not renormalized over the sampler's cut."""
+        return self.geo_band_min is not None or self.opsm_delta is not None or self.bernoulli_kl_delta is not None
 
 
 @dataclass
@@ -108,6 +125,27 @@ class ISCorrectionArguments(ValidatedConfig):
             "help": "Off-policy sequence masking (DeepSeek-V3.2): mask negative-advantage trajectories whose |mean "
             "log-ratio| against the sampling policy exceeds this many nats; positives are never masked. Unset = "
             "off."
+        },
+    )
+    isr_mis_low: float | None = field(
+        default=None,
+        metadata={
+            "help": "Lower bound of standalone token-level Masked Importance Sampling (0 < low <= 1 <= high): zero "
+            "each corrected token whose raw importance ratio leaves [isr_mis_low, isr_mis_high], keeping the raw "
+            "ratio inside the band. Set both ends together; refused beside score_centering_top_k, which owns "
+            "score_centering_mis_low/high. Unset = off."
+        },
+    )
+    isr_mis_high: float | None = field(
+        default=None,
+        metadata={"help": "Upper bound of standalone token-level Masked Importance Sampling (see isr_mis_low)."},
+    )
+    isr_bernoulli_kl_delta: float | None = field(
+        default=None,
+        metadata={
+            "help": "FlashREINFORCE sequence-level Bernoulli KL trust gate (delta >= 0): mask a whole trajectory "
+            "whose mean per-token Bernoulli KL(behavior || learner) over corrected tokens exceeds this bound "
+            "(e.g. 0.003). Unset = off."
         },
     )
     isr_engine_reference: bool = field(
@@ -158,6 +196,9 @@ class ISCorrectionArguments(ValidatedConfig):
             geo_band_max=self.isr_geo_band_max,
             veto_min=self.isr_veto_min,
             opsm_delta=self.isr_opsm_delta,
+            mis_low=self.isr_mis_low,
+            mis_high=self.isr_mis_high,
+            bernoulli_kl_delta=self.isr_bernoulli_kl_delta,
         )
 
 
@@ -326,6 +367,15 @@ class AsyncRolloutConfig(
             "the same path. Each adapter version is published there and loaded by path instead of sent in a request "
             "body. It belongs to one run at a time, since a run's first sync removes every halo-adapter-* directory "
             "there. vLLM requires it."
+        },
+    )
+    rollout_adapter_skip_base_push: bool = field(
+        default=False,
+        metadata={
+            "help": "Under rollout_adapter_sync: verify that every rollout server already booted from the trainer's "
+            "exact frozen base checkpoint (model id and hub snapshot/path) and skip the initial NCCL base push and "
+            "weight-sync group, serving every adapter update over HTTP alone. Useful when trainer and rollout "
+            "servers run in separate containers without direct NCCL connectivity (e.g. Modal)."
         },
     )
     sync_weights_every_n_steps: int = field(
@@ -592,6 +642,16 @@ class AsyncRolloutConfig(
             raise ValueError(
                 f"rollout_adapter_dir={self.rollout_adapter_dir!r} needs rollout_adapter_sync: true and an absolute "
                 "path the rollout servers read at the same path."
+            )
+        if self.rollout_adapter_skip_base_push and not self.rollout_adapter_sync:
+            raise ValueError(
+                "rollout_adapter_skip_base_push requires rollout_adapter_sync: true: without adapter sync, every "
+                "update pushes folded weights over NCCL."
+            )
+        if self.score_centering_top_k is not None and (self.isr_mis_low is not None or self.isr_mis_high is not None):
+            raise ValueError(
+                "isr_mis_low/isr_mis_high cannot be combined with score_centering_top_k: score centering owns its own "
+                "MIS weight (set score_centering_weights: 'mis' with score_centering_mis_low/high instead)."
             )
         # The normalized form below passes, so validating a normalized config again holds.
         if ENABLE_THINKING in self.rollout_chat_template_kwargs and (

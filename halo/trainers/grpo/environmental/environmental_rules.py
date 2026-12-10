@@ -9,6 +9,7 @@ from halo.environments.episodes.episode_keys import ANSWER_KEY
 from halo.environments.episodes.reasoning_effort import REASONING_BUDGET_KEY, REASONING_PRICE_KEY
 from halo.environments.rollout_config import (
     IDENTITY_SAMPLER,
+    RANDOM_REASONING_EFFORT,
     REASONING_END_TOKEN_EXAMPLES,
     SGLANG_BACKEND,
     VLLM_BACKEND,
@@ -133,6 +134,23 @@ def reject_negative_reward_terms_under_maxrl(async_config, *, price_on: bool) ->
             "the reward, which can make it negative, and MaxRL divides each advantage by the group's mean reward, "
             "which needs non-negative rewards. Turn MaxRL off, or train without the reasoning terms."
         )
+
+
+def reject_batch_baseline_reasoning_terms(async_config, env, *, price_on: bool) -> None:
+    """Called only under ``advantage_baseline == 'batch'``. Random effort draws per group and failed-group reasoning
+    waivers assume multi-rollout per-prompt groups."""
+    reasons = []
+    if env.reasoning_effort == RANDOM_REASONING_EFFORT:
+        reasons.append(
+            "reasoning_effort='random' (varying effort across single-rollout prompts confounds the batch baseline)"
+        )
+    if (price_on or async_config.reasoning_floor > 0) and not async_config.reasoning_terms_in_failed_groups:
+        reasons.append(
+            "reasoning_terms_in_failed_groups=false with active reasoning price/floor (the waiver is per-group; "
+            "set reasoning_terms_in_failed_groups: true or disable reasoning length terms)"
+        )
+    if reasons:
+        raise ValueError(f"advantage_baseline='batch' is not supported with: {'; '.join(reasons)}.")
 
 
 def reject_inert_reasoning_terms(
@@ -278,14 +296,15 @@ def reject_inert_isr_stages(isr_mask_config, is_correction: bool, skip_update_ma
     if isr_mask_config.any_stage_active and not is_correction:
         raise ValueError(
             "isr_geo_band/isr_veto/isr_opsm knobs require the importance-sampling "
-            "correction (train_on_sampled_tokens + vllm_importance_sampling_correction) — "
+            "correction (as do isr_mis_low/isr_mis_high and isr_bernoulli_kl_delta) "
+            "(train_on_sampled_tokens + vllm_importance_sampling_correction) — "
             "without it they would silently do nothing."
         )
     if skip_update_masked_frac is not None and not (is_correction and isr_mask_config.any_stage_active):
         raise ValueError(
             "skip_update_masked_frac requires the importance-sampling correction AND at "
-            "least one IS mask stage (isr_geo_band/isr_veto/isr_opsm) — without them no "
-            "trajectory is ever masked and the circuit breaker would silently never fire."
+            "least one IS mask stage (isr_geo_band/isr_veto/isr_opsm/isr_mis/isr_bernoulli_kl_delta) — without "
+            "them no trajectory is ever masked and the circuit breaker would silently never fire."
         )
 
 

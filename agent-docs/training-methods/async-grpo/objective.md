@@ -38,7 +38,7 @@ The trainer recomputes the sampled tokens' log-probs and multiplies the per-toke
 
 - Truncation is token-level, from above only: TRL's `token_truncate` at an unset lower clip. `vllm_importance_sampling_mode` passes at TRL's default or `token_truncate`; any other value, or a set `vllm_importance_sampling_clip_min`, is refused at trainer construction.
 - `loss_type: vespo` is refused at trainer construction, in every config. VESPO weighs each turn row by the sum of its per-token log-ratios, so one token at ratio 0 (a [mask stage](#trust-region-masks), a [forced reasoning close](#forced-reasoning-closes)) takes the whole row's weight to ~1e-15 with no error. Use a per-token loss: `dapo`, `dr_grpo`, `cispo` or `grpo`.
-- Under the geometric band or the negative-advantage drift mask (`isr_opsm_delta`; both in [Trust region masks](#trust-region-masks)), set `rollout_top_p: 1.0` (default `0.95`) and leave `rollout_top_k` and `rollout_min_p` off: a cut shifts every uncertain position, which the band reads as drift. A server that renormalizes log-probs over the cut raises at startup. Keep `rollout_repetition_penalty` at `1.0` there too: the engines' sampling log-probs carry the penalty and the trainer's do not, so every penalized position reads as drift, and the startup preflight refuses it.
+- Under the geometric band, the negative-advantage drift mask (`isr_opsm_delta`), or the Bernoulli KL gate (`isr_bernoulli_kl_delta`; all in [Trust region masks](#trust-region-masks)), set `rollout_top_p: 1.0` (default `0.95`) and leave `rollout_top_k` and `rollout_min_p` off: a cut shifts every uncertain position, which the sequence gate reads as drift. A server that renormalizes log-probs over the cut raises at startup. Keep `rollout_repetition_penalty` at `1.0` there too: the engines' sampling log-probs carry the penalty and the trainer's do not, so every penalized position reads as drift, and the startup preflight refuses it.
 
 Watch `sampling/logratio_mean` first: the unclamped mean log-ratio in nats, near 0 when healthy. A growing negative drift means either:
 
@@ -61,9 +61,11 @@ The `isr_*` stages mask rather than reweight: a masked token loses its policy-gr
 |---|---|---|
 | `isr_geo_band_min` / `isr_geo_band_max` | Mask a trajectory whose `exp(mean log-ratio)` leaves it. | `sampling/is_geo_band_masked_frac` |
 | `isr_veto_min` | Mask a trajectory if any corrected token's raw ratio drops below it. | `sampling/is_veto_masked_frac` |
+| `isr_mis_low` / `isr_mis_high` | Mask each corrected token whose raw ratio leaves it, keeping the raw ratio inside the band. | `sampling/is_mis_masked_frac` |
+| `isr_bernoulli_kl_delta` | Mask a trajectory whose mean per-token Bernoulli KL exceeds it. | `sampling/bernoulli_kl_rejected_frac`, `sampling/bernoulli_kl_mean`, `sampling/bernoulli_kl_max` |
 | `isr_opsm_delta` | Mask negative-advantage trajectories drifting past N nats. | `sampling/is_opsm_masked_frac` |
 
-The geometric band (NeMo-RL's seq-mask-tis, slime's MIS) needs both bounds, `0 < min < 1 < max`; `[0.99, 1.01]` is a starting point. The veto follows verl and slime (~`1e-4`), and the negative-advantage mask is DeepSeek-V3.2's off-policy sequence masking. The code-contests recipes run it at `[0.95, 1.05]` with `isr_veto_min: 1.0e-4` and `isr_opsm_delta: 0.05`.
+The geometric band (NeMo-RL's seq-mask-tis, slime's MIS) needs both bounds, `0 < min < 1 < max`; `[0.99, 1.01]` is a starting point. The veto follows verl and slime (~`1e-4`), `isr_mis_low`/`isr_mis_high` with `0 < low <= 1 <= high` and refused beside `score_centering_top_k` applies standalone token-level masked importance sampling, `isr_bernoulli_kl_delta >= 0` applies FlashREINFORCE's sequence-level Bernoulli KL gate, and the negative-advantage mask is DeepSeek-V3.2's off-policy sequence masking. The code-contests recipes run it at `[0.95, 1.05]` with `isr_veto_min: 1.0e-4` and `isr_opsm_delta: 0.05`.
 
 **Size the geometric band above the numerical floor.** Trainer and engine are different bf16 stacks ([Trainer and engine noise](#trainer-and-engine-noise)), so their mean log-ratio is not zero at identical weights. Read `sampling/logratio_mean` on your serving shape before setting a band: one inside that floor masks every step. Sustained masking at low entropy is a disagreement to fix, not a band to widen.
 
@@ -88,19 +90,21 @@ A sampler that differs from the trainer (low-precision rollouts, a stale policy)
 - **Estimator.** With `p` the trainer's and `q` the sampler's probabilities, `H` the candidates and `f` the weight, a token's term is `w_y·logπ(y) − Σ_{v∈H} c_v·logπ(v)`, where `w_y = f(p_y/q_y)`, `c_v = q_v·f(p_v/q_v) − α·p_v`, `α = ρ·f(1/ρ)` and `ρ` the ratio of the sampler's to the trainer's mass outside `H`. Every weight is detached. The sampled token need not be a candidate.
 - **Weight `f`.** `score_centering_weights`: `none` (1), `tis` (truncated at `vllm_importance_sampling_clip_max`) or `mis` (the ratio inside `[score_centering_mis_low, score_centering_mis_high]`, else 0). It replaces the token ratio of the [correction](#importance-sampling-correction): leave `vllm_importance_sampling_correction` on only to feed the [mask stages](#trust-region-masks), whose 0/1 verdict then drops a masked token's whole term, centering included, and counts in the [breaker](#breaker). `sampling/is_ratio_mean` and `is_ratio_max` read that verdict (1 on kept tokens).
 - **Where it runs.** The loss forward scores the candidates beside the sampled token in one chunked head sweep and returns a surrogate log-prob whose value is the policy's and whose gradient is the term above, so TRL's coefficient, masks, normalizers and the packed loss scale apply unchanged. A token the sampler emitted with probability 1 trains on its plain score. The head costs `1 + K` log-probs per position and the batch carries 8 B per candidate per token.
-- **Metrics.** `score_centering/active_frac`, `score_centering/head_mass_mean` (trainer) and `sampler_head_mass_mean`, `tail_ratio_mean` (`ρ`), `weight_mean`, `weight_zero_frac` (tokens `mis` zeroed) and `correction_mean`, over the centered loss tokens of all ranks, once per generation round.
+- **Metrics.** `score_centering/active_frac`, `score_centering/head_mass_mean` (trainer) and `sampler_head_mass_mean`, `tail_ratio_mean` (`ρ`), `weight_mean`, `weight_zero_frac` (tokens `mis` zeroed), `weight_ess_frac`, `bernoulli_kl_mean`, `logratio_mean` and `correction_mean`, over the centered loss tokens of all ranks, once per generation round.
 - **Refused** at construction, and by the script before its server preflights: `rollout_backend: vllm`, `train_on_sampled_tokens: false`, a filtered sampler (`rollout_top_p < 1`, `rollout_top_k`, `rollout_min_p`, a `rollout_repetition_penalty` other than 1), `use_chunked_grpo_logprobs: false`, `loss_forward_importance_weights`, `balance_token_mass` and `isr_engine_reference`. At construction also `num_iterations > 1` or accumulation that straddles a generation round (TRL's PPO clip would replace the gradient), `beta != 0` and `importance_sampling_level` other than `token`. Online GRPO rolls out through vLLM only and offline GRPO has no sampler: neither has the knob.
 - **Advantage scale.** Group-std scaling composes, since the cancellation holds for any per-group detached scale; `scale_rewards: none` is the paper's setting. [MaxRL](#advantages) composes the same way: it changes only the detached per-trajectory advantage each token's centered term is multiplied by.
 
 ## Advantages
 
-A trajectory's advantage is its total reward minus the mean over its group's valid members. `scale_rewards` picks the divisor:
+A trajectory's advantage is its total reward minus a baseline: the mean over its group's valid members (`advantage_baseline: group`, the default), or the global mean over all valid trajectories in the generation round (`advantage_baseline: batch`). `scale_rewards` picks the divisor:
 
 | Value | Effect |
 |---|---|
 | `batch` | Global batch std (the recipes' choice): degenerate groups stay near zero. |
 | `none` | Unscaled (Dr.GRPO): gradient magnitude tracks the raw reward spread. |
 | `group` | Per-group std (TRL's default): a near-zero std on a sparse reward amplifies noise. |
+
+`advantage_baseline: batch` admits `num_generations: 1` via `HaloGRPOConfig` in `halo/configs/grpo.py`, requiring at least two rollouts per generation round across data-parallel ranks and logging `advantage/zero_frac`. It is refused beside group-only options: `scale_rewards: group`, `drop_degenerate_groups: true`, `use_maxrl`, `use_rlrr`, `reasoning_effort: random`, and per-group failed-group reasoning waivers. Under `advantage_baseline: group`, `num_generations < 2` remains refused. Online GRPO takes the same knob.
 
 `scale_rewards_std_floor` (default `0`, `0.2` in the code-contests recipes) divides by `max(std, floor)`, so a degenerate batch cannot inflate its noise into full-scale advantages. Set it below the healthy batch std. A floor above `0` under `scale_rewards: none` is refused.
 

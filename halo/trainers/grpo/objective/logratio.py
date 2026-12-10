@@ -23,6 +23,10 @@ IS_RATIO_EXTREME_FRAC_KEY = "sampling/is_ratio_extreme_frac"
 IS_RATIO_MEAN_KEY = "sampling/is_ratio_mean"
 IS_RATIO_MAX_KEY = "sampling/is_ratio_max"
 IS_ESS_FRAC_KEY = "sampling/is_ess_frac"
+MIS_MASKED_FRAC_KEY = "sampling/is_mis_masked_frac"
+BERNOULLI_KL_MEAN_KEY = "sampling/bernoulli_kl_mean"
+BERNOULLI_KL_MAX_KEY = "sampling/bernoulli_kl_max"
+BERNOULLI_KL_REJECTED_FRAC_KEY = "sampling/bernoulli_kl_rejected_frac"
 
 UPDATE_SKIPPED_KEY = "sampling/update_skipped"
 """Metric key of the environmental trainer's trust-region breaker verdict over the mask stages: 1 when it skipped
@@ -128,6 +132,19 @@ def compute_is_ratio(
     return ratio, logps_diff, corrected_mask
 
 
+@torch.no_grad()
+def sampled_action_kl(behavior_log_probs: torch.Tensor, log_probs: torch.Tensor) -> torch.Tensor:
+    """Per-token Bernoulli KL(behavior || learner) in float64 (FlashREINFORCE Eq. 6), using ``expm1`` for accuracy
+    near probability 1; probabilities rounded to 1 at float32 precision are clamped at ``-eps_fp32``."""
+    cap = -torch.finfo(torch.float32).eps
+    lp = behavior_log_probs.detach().double().clamp(max=cap)
+    lq = log_probs.detach().double().clamp(max=cap)
+    p = lp.exp()
+    comp_p = -lp.expm1()
+    comp_q = -lq.expm1()
+    return (p * (lp - lq) + comp_p * (comp_p.log() - comp_q.log())).clamp_min(0.0)
+
+
 def record_is_ratio_extreme_frac(
     world: WorldMetrics, logps_diff: torch.Tensor, counted: torch.Tensor, clip_max: float
 ) -> None:
@@ -202,22 +219,47 @@ def _traj_mean_logratio(
     return _traj_scatter(row_sum, traj_ids, num_trajs, "sum") / token_count
 
 
+def traj_mean_bernoulli_kl(
+    sampling_logps: torch.Tensor,
+    policy_logps: torch.Tensor,
+    corrected_mask: torch.Tensor,
+    traj_ids: torch.Tensor,
+    num_trajs: int,
+) -> torch.Tensor:
+    """Mean per-token Bernoulli KL(behavior || learner) per trajectory in float64 over corrected tokens."""
+    token_kl = sampled_action_kl(sampling_logps, policy_logps)
+    row_sum = torch.where(corrected_mask, token_kl, 0.0).sum(dim=1)
+    row_cnt = corrected_mask.sum(dim=1).double()
+    token_count = _traj_scatter(row_cnt, traj_ids, num_trajs, "sum").clamp(min=1.0)
+    return _traj_scatter(row_sum, traj_ids, num_trajs, "sum") / token_count
+
+
 def apply_is_masks(
     ratio: torch.Tensor,
     logps_diff: torch.Tensor,
     corrected_mask: torch.Tensor,
     traj_ids: torch.Tensor,
     config: ISRMaskConfig,
+    *,
+    sampling_logps: torch.Tensor | None = None,
+    policy_logps: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, tuple[torch.Tensor, int]]]:
-    """The veto tests the raw ratio ``exp(logps_diff)``, so the clip cannot hide a catastrophic token. Returns the
-    masked ratio and each active stage's ``(masked, total)`` counts, the masked count left on device."""
+    """The veto tests the raw ratio ``exp(logps_diff)``, so the clip cannot hide a catastrophic token. Token MIS
+    masks out-of-band corrected tokens before exponentiating and keeps their raw ratio inside ``[mis_low, mis_high]``.
+    ``bernoulli_kl_delta`` masks trajectories whose mean Bernoulli KL exceeds ``delta`` (needs ``sampling_logps`` and
+    ``policy_logps``). Returns the masked ratio and each active stage's ``(masked, total)`` counts."""
     if not config.any_mask_active:
         return ratio, {}
     num_trajs = _num_trajs(traj_ids)
     if not num_trajs:
         return ratio, {}
-    raw_ratio = torch.exp(logps_diff)
-    stats: dict[str, tuple[int, int]] = {}
+    stats: dict[str, tuple[torch.Tensor, int]] = {}
+    if config.mis_low is not None:
+        low_log, high_log = math.log(config.mis_low), math.log(config.mis_high)
+        in_mis = (logps_diff >= low_log) & (logps_diff <= high_log)
+        mis_ratio = torch.where(in_mis, logps_diff.clamp(max=high_log).exp(), 0.0).to(ratio.dtype)
+        ratio = torch.where(corrected_mask, mis_ratio, ratio)
+        stats[MIS_MASKED_FRAC_KEY] = ((corrected_mask & ~in_mis).sum(), corrected_mask.sum())
     traj_keep = torch.ones(num_trajs, device=ratio.device, dtype=torch.bool)
     if config.geo_band_min is not None:
         geo = torch.exp(_traj_mean_logratio(logps_diff, corrected_mask, traj_ids, num_trajs))
@@ -225,6 +267,7 @@ def apply_is_masks(
         stats["sampling/is_geo_band_masked_frac"] = ((~in_geo).sum(), num_trajs)
         traj_keep &= in_geo
     if config.veto_min is not None:
+        raw_ratio = torch.exp(logps_diff)
         row_min = torch.where(corrected_mask, raw_ratio, torch.ones_like(raw_ratio)).min(dim=1).values
         traj_min = _traj_scatter(row_min, traj_ids, num_trajs, "amin")
         # An id with no rows keeps the 0 scatter init, which reads as vetoed; restrict to contributing ids.
@@ -232,6 +275,16 @@ def apply_is_masks(
         vetoed = (traj_min < config.veto_min) & present
         stats["sampling/is_veto_masked_frac"] = (vetoed.sum(), num_trajs)
         traj_keep &= ~vetoed
+    if config.bernoulli_kl_delta is not None:
+        if sampling_logps is None or policy_logps is None:
+            raise ValueError(
+                "isr_bernoulli_kl_delta requires sampling_logps and policy_logps to compute per-trajectory "
+                "Bernoulli KL(behavior || learner)."
+            )
+        traj_kl = traj_mean_bernoulli_kl(sampling_logps, policy_logps, corrected_mask, traj_ids, num_trajs)
+        in_kl = traj_kl <= config.bernoulli_kl_delta
+        stats[BERNOULLI_KL_REJECTED_FRAC_KEY] = ((~in_kl).sum(), num_trajs)
+        traj_keep &= in_kl
     row_keep = _traj_to_rows(traj_keep, traj_ids, dummy=True)
     return torch.where(row_keep.unsqueeze(1), ratio, torch.zeros_like(ratio)), stats
 

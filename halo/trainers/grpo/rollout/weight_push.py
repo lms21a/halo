@@ -284,10 +284,10 @@ def base_push_refusal(model: torch.nn.Module) -> str | None:
     return next((cls.FAMILY.weight_sync_refusal for _where, cls in families if cls.FAMILY.weight_sync_refusal), None)
 
 
-def pushes_base(model: torch.nn.Module, *, adapter_sync: bool) -> bool:
-    """Whether a sync writes the served base. ``False`` for an adapter-synced policy over a base no push carries: its
-    servers keep the launch base and form no weight-sync group."""
-    return not (adapter_sync and base_push_refusal(model) is not None)
+def pushes_base(model: torch.nn.Module, *, adapter_sync: bool, skip_base_push: bool = False) -> bool:
+    """Whether a sync writes the served base. ``False`` for an adapter-synced policy over a base no push carries, or
+    when ``skip_base_push`` holds the servers to their launch base: they keep it and form no weight-sync group."""
+    return not (adapter_sync and (skip_base_push or base_push_refusal(model) is not None))
 
 
 def _reject_unquantizable_rollout(config, backend: str, precision: RolloutWeightPrecision) -> None:

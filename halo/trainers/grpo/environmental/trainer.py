@@ -22,6 +22,7 @@ from halo.trainers.full_logits_memory import LogitsWidth
 from halo.trainers.grpo.environmental.async_rollouts import AsyncRolloutMixin
 from halo.trainers.grpo.environmental.environmental_rules import (
     reject_answerless_datasets,
+    reject_batch_baseline_reasoning_terms,
     reject_inert_reasoning_terms,
     reject_negative_reward_terms_under_maxrl,
     reject_off_policy_mask_threshold,
@@ -49,6 +50,7 @@ from halo.trainers.grpo.environmental.trajectory_tokenize import TrajectoryToken
 from halo.trainers.grpo.grpo_rules import (
     reject_conflicting_maxrl,
     reject_inert_std_floor,
+    reject_invalid_advantage_baseline,
     reject_unbalanceable_token_mass,
 )
 from halo.trainers.grpo.logprob_scoring import ChunkedGRPOLogprobsMixin, ProtectedTokenEntropyMixin
@@ -189,6 +191,15 @@ class DistributedAsyncEnvironmentalGRPOTrainer(
 
     def _configure_rollout_state(self) -> None:
         cfg = self.async_config
+        reject_invalid_advantage_baseline(
+            cfg.advantage_baseline,
+            self.args,
+            drop_degenerate_groups=cfg.drop_degenerate_groups,
+            use_maxrl=cfg.use_maxrl,
+            dp_world_size=self.parallelism_config.data_parallel_size,
+        )
+        if cfg.advantage_baseline == "batch":
+            reject_batch_baseline_reasoning_terms(cfg, self._rollout_env, price_on=self._reasoning_price_on)
         if cfg.use_maxrl:
             # First, since a floor beside MaxRL would also trip the inert-floor check, with a less direct message.
             reject_conflicting_maxrl(self.args.scale_rewards, cfg.scale_rewards_std_floor)

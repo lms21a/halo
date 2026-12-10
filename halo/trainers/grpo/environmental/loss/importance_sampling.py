@@ -19,6 +19,8 @@ from halo.trainers.grpo.environmental.environmental_rules import (
 from halo.trainers.grpo.environmental.step_batch import StepRows, StepScores, TrajectoryRowMap
 from halo.trainers.grpo.environmental.trajectory_tokenize import TurnRow
 from halo.trainers.grpo.objective.logratio import (
+    BERNOULLI_KL_MAX_KEY,
+    BERNOULLI_KL_MEAN_KEY,
     LOGRATIO_MEAN_KEY,
     UPDATE_SKIPPED_KEY,
     apply_is_masks,
@@ -30,6 +32,7 @@ from halo.trainers.grpo.objective.logratio import (
     sampled_token_mask,
     sampler_certain_mask,
     select_mask_logratio,
+    traj_mean_bernoulli_kl,
     zero_engine_forced_closes,
 )
 from halo.trainers.metrics.world_metrics import world_sums
@@ -216,11 +219,28 @@ class ImportanceSamplingMixin:
                         logps_diff, recompute_logps, step, corrected_mask, engine_logps
                     )
                 if self._isr_mask_config.any_mask_active:
+                    mask_policy_logps = recompute_logps if engine_logps is None else step.sampling_logps + logps_diff
                     importance_sampling_ratio, mask_stats = apply_is_masks(
-                        importance_sampling_ratio, logps_diff, corrected_mask, traj_row_ids, self._isr_mask_config
+                        importance_sampling_ratio,
+                        logps_diff,
+                        corrected_mask,
+                        traj_row_ids,
+                        self._isr_mask_config,
+                        sampling_logps=step.sampling_logps,
+                        policy_logps=mask_policy_logps,
                     )
                     for key, (masked, total) in mask_stats.items():
                         self._world_metrics.fraction(key, masked, total)
+                    if self._isr_mask_config.bernoulli_kl_delta is not None and len(rows.rollout_results):
+                        traj_kl = traj_mean_bernoulli_kl(
+                            step.sampling_logps,
+                            mask_policy_logps,
+                            corrected_mask,
+                            traj_row_ids,
+                            len(rows.rollout_results),
+                        )
+                        self._world_metrics.mean(BERNOULLI_KL_MEAN_KEY, traj_kl.mean(), len(traj_kl))
+                        self._world_metrics.maximum(BERNOULLI_KL_MAX_KEY, traj_kl.max())
         return importance_sampling_ratio, logps_diff, corrected_mask, traj_row_ids
 
     def _engine_mask_logratio(

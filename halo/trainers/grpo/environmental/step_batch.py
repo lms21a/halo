@@ -23,6 +23,7 @@ from halo.trainers.grpo.environmental.rollout_routing import RolloutRouting, Row
 from halo.trainers.grpo.environmental.trajectory_tokenize import TurnRow, single_trajectory_row
 from halo.trainers.grpo.logprob_scoring import dense_row_spans
 from halo.trainers.grpo.objective.advantages import (
+    batch_centered_advantages,
     degenerate_group_mask,
     group_relative_advantages,
     maxrl_zero_mean_groups,
@@ -40,6 +41,7 @@ from halo.trainers.grpo.objective.loss_inputs import (
     IS_SAMPLING_LOGPS_KEY,
     MAXRL_ZERO_MEAN_GROUP_FRAC_KEY,
     REF_LOGPS_KEY,
+    ZERO_ADVANTAGE_FRAC_KEY,
     expand_traj_to_rows,
     gathered_num_items,
     narrow_loss_masks,
@@ -522,24 +524,37 @@ class StepBatchMixin:
     def _step_advantages(
         self, rewards: torch.Tensor, rows: TrajectoryRowMap, num_padding: int, num_generations: int, mode: str
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """The state is 1 valid, 0 invalid, -1 an eval round's padding. Under ``use_maxrl`` the divisor is the
-        valid members' mean (``normalizer="mean"``), and its non-negative check runs on every rank together."""
+        """The state is 1 valid, 0 invalid, -1 an eval round's padding. Under ``advantage_baseline == "batch"``
+        advantages center against the global valid-episode batch mean; otherwise they center per prompt group (with
+        ``normalizer="mean"`` under ``use_maxrl``, whose non-negative check runs on every rank together)."""
         episode_state = F.pad(
             rollout_valid_mask(rows.rollout_results, rewards.device).to(torch.int8), (0, num_padding), value=-1
         )
         valid = episode_state == 1
-        maxrl = self.async_config.use_maxrl
-        traj_advantages = group_relative_advantages(
-            rewards,
-            num_generations,
-            self.args.scale_rewards,
-            valid_mask=valid,
-            std_floor=self.async_config.scale_rewards_std_floor,
-            normalizer="mean" if maxrl else "std",
-        )
-        if maxrl and mode == "train":
-            zero_mean = maxrl_zero_mean_groups(rewards, num_generations, valid_mask=valid)
-            self._world_metrics.fraction(MAXRL_ZERO_MEAN_GROUP_FRAC_KEY, zero_mean.sum(), zero_mean.numel())
+        if getattr(self.async_config, "advantage_baseline", "group") == "batch":
+            traj_advantages = batch_centered_advantages(
+                rewards,
+                self.args.scale_rewards,
+                valid_mask=valid,
+                std_floor=self.async_config.scale_rewards_std_floor,
+            )
+            if mode == "train":
+                self._world_metrics.fraction(
+                    ZERO_ADVANTAGE_FRAC_KEY, (valid & (traj_advantages == 0)).sum(), valid.sum()
+                )
+        else:
+            maxrl = self.async_config.use_maxrl
+            traj_advantages = group_relative_advantages(
+                rewards,
+                num_generations,
+                self.args.scale_rewards,
+                valid_mask=valid,
+                std_floor=self.async_config.scale_rewards_std_floor,
+                normalizer="mean" if maxrl else "std",
+            )
+            if maxrl and mode == "train":
+                zero_mean = maxrl_zero_mean_groups(rewards, num_generations, valid_mask=valid)
+                self._world_metrics.fraction(MAXRL_ZERO_MEAN_GROUP_FRAC_KEY, zero_mean.sum(), zero_mean.numel())
         return episode_state, traj_advantages, rows.to_rows(traj_advantages)
 
     def _track_empty_rollout_step(self, rollout_results: list[RolloutResult], gathered_valid: torch.Tensor) -> None:

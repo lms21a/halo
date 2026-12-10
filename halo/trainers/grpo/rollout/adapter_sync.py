@@ -434,6 +434,7 @@ class AdapterSync:
         launch_base: ServedBase | None,
         base_refusal: str | None = None,
         adapter_dir: str | None = None,
+        skip_base_push: bool = False,
     ):
         self.serving = serving
         self.versions = versions
@@ -444,6 +445,8 @@ class AdapterSync:
         self.base_refusal = base_refusal
         # Where each version is published for the servers to read; ``None`` sends it in the request body.
         self.adapter_dir = adapter_dir
+        # User opt-in to keep the launch base on every server without forming a weight-sync communicator.
+        self.skip_base_push = skip_base_push
         self.servers: AdapterServers | None = None
         # Rank 0's, so no two trainers (or two runs of one) name a version alike on an engine.
         self._nonce: str = broadcast_from_rank0(uuid.uuid4().hex[:8])
@@ -508,7 +511,7 @@ class AdapterSync:
     def _plan_base_push(self, pool) -> BasePlan:
         """Whether the base must be pushed; reconnects the clients of servers that lost the newest adapter first."""
         current = self.versions.current
-        if self.base_refusal is not None:
+        if self.base_refusal is not None or self.skip_base_push:
             return self._plan_launch_base_only()
         if not self._base_pushed or current is None:
             pool.reconnect_servers()
@@ -523,15 +526,21 @@ class AdapterSync:
         return BasePlan(bool(restarted), holdings)
 
     def _plan_launch_base_only(self) -> BasePlan:
-        """For a base no push can carry, which forms no weight-sync group: every server must hold the trainer's launch
-        base, and each takes the new version the sync loads."""
+        """For a base no push can carry, or one kept at launch by ``rollout_adapter_skip_base_push``, which forms no
+        weight-sync group: every server must hold the trainer's launch base, and each takes the new version the sync
+        loads."""
         holdings = self._bound_servers().require_all_answering()
         foreign = [url for url in holdings if not self._serves_trainers_base(url)]
         if foreign:
             launch = self.launch_base.path if self.launch_base is not None else "the checkpoint the trainer loaded"
+            why = (
+                f"this model's base cannot be pushed ({self.base_refusal})"
+                if self.base_refusal is not None
+                else "rollout_adapter_skip_base_push skips the base push and forms no weight-sync group"
+            )
             raise ValueError(
-                f"Rollout server(s) {foreign} do not serve the trainer's base, and this model's base cannot be pushed "
-                f"({self.base_refusal}). Launch them on {launch} under the rollout model_name."
+                f"Rollout server(s) {foreign} do not serve the trainer's base, and {why}. Launch them on {launch} "
+                f"under the rollout model_name."
             )
         return BasePlan(False, holdings)
 

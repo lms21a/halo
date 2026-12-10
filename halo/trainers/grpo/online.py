@@ -28,6 +28,7 @@ from halo.trainers.grpo.grpo_rules import (
 from halo.trainers.grpo.logprob_scoring import ChunkedGRPOLogprobsMixin, ProtectedTokenEntropyMixin
 from halo.trainers.grpo.loss_forward_seam import LOSS_FORWARD_KNOB
 from halo.trainers.grpo.objective.advantages import (
+    batch_centered_advantages,
     degenerate_group_mask,
     group_relative_advantages,
     maxrl_zero_mean_groups,
@@ -36,6 +37,7 @@ from halo.trainers.grpo.objective.logratio import KL_CLAMP_FRAC_KEY, clamp_ref_l
 from halo.trainers.grpo.objective.loss_inputs import (
     DEGENERATE_GROUP_FRAC_KEY,
     MAXRL_ZERO_MEAN_GROUP_FRAC_KEY,
+    ZERO_ADVANTAGE_FRAC_KEY,
     gathered_num_items,
     narrow_loss_masks,
     record_token_mass,
@@ -88,6 +90,8 @@ class DistributedOnlineGRPOTrainer(
     first_push_verified: bool = False
     # MaxRL advantages; off unless ``_adopt_advantage_hooks`` reads ``use_maxrl``.
     _use_maxrl: bool = False
+    # Advantage baseline; group-relative unless ``_adopt_advantage_hooks`` reads ``advantage_baseline``.
+    _advantage_baseline: str = "group"
 
     def __init__(self, *args, **kwargs):
         self._use_chunked_grpo_logprobs = kwargs.pop("use_chunked_grpo_logprobs", False)
@@ -149,6 +153,7 @@ class DistributedOnlineGRPOTrainer(
 
     def _adopt_advantage_hooks(self, kwargs: dict[str, Any]) -> None:
         """Pop the advantage-hook kwargs TRL's explicit signature would reject."""
+        self._advantage_baseline: str = kwargs.pop("advantage_baseline", "group")
         self._rlrr_config: RLRRConfig | None = kwargs.pop("rlrr_config", None)
         self._drop_degenerate_groups: bool = kwargs.pop("drop_degenerate_groups", False)
         self._scale_rewards_std_floor: float = kwargs.pop("scale_rewards_std_floor", 0.0)
@@ -158,6 +163,7 @@ class DistributedOnlineGRPOTrainer(
     def _reject_conflicting_advantage_hooks(self, grpo_args) -> None:
         """The adopted hooks' refusals, each from this trainer's own field, so a hook left out of the call is
         accepted beside the one it conflicts with."""
+        parallelism = getattr(self, "parallelism_config", None)
         reject_conflicting_advantage_hooks(
             grpo_args,
             self._rlrr_config,
@@ -166,6 +172,8 @@ class DistributedOnlineGRPOTrainer(
             balance_token_mass=self._balance_token_mass,
             recomputes_from_gathered_rewards=self._recomputes_from_gathered_rewards,
             use_maxrl=self._use_maxrl,
+            advantage_baseline=self._advantage_baseline,
+            dp_world_size=None if parallelism is None else parallelism.data_parallel_size,
         )
 
     @staticmethod
@@ -240,7 +248,8 @@ class DistributedOnlineGRPOTrainer(
     @property
     def _recomputes_from_gathered_rewards(self) -> bool:
         return (
-            self._rlrr_config is not None
+            getattr(self, "_advantage_baseline", "group") == "batch"
+            or self._rlrr_config is not None
             or self._drop_degenerate_groups
             or self._scale_rewards_std_floor > 0
             or self._use_maxrl
@@ -254,6 +263,7 @@ class DistributedOnlineGRPOTrainer(
             result = super()._generate_and_score_completions(inputs)
 
         # Before the TP/ETP broadcast, so the reshaped tensors are what gets broadcast.
+        self._apply_batch_centered_advantages(result)
         self._apply_rlrr_advantages(result)
         self._apply_std_floor_advantages(result)
         self._apply_maxrl_advantages(result)
@@ -280,6 +290,28 @@ class DistributedOnlineGRPOTrainer(
         the deal across ranks and the packed layout that follow reorder both together. A pair of left-padded prompt
         tensors it adds is declared on ``ROUND_PROMPT_ROWS``."""
         return {}
+
+    def _apply_batch_centered_advantages(self, result: dict[str, torch.Tensor | Any]) -> None:
+        """Replace advantages with batch-centered ones (StableReinforce / FlashREINFORCE) over the full gathered
+        reward set; invalid/unscorable rows get 0 and leave the batch mean untouched. Train mode only."""
+        if self._advantage_baseline != "batch":
+            return
+        gathered = self._gathered_rewards()
+        if gathered is None:
+            return
+        rewards, unscorable = gathered
+        valid = ~unscorable
+        advantages_full = batch_centered_advantages(
+            rewards.float(),
+            self.args.scale_rewards,
+            valid_mask=valid,
+            already_gathered=True,
+            std_floor=self._scale_rewards_std_floor,
+        )
+        valid_count = int(valid.sum())
+        zero_frac = float((valid & (advantages_full == 0)).sum()) / valid_count if valid_count else 0.0
+        self._metrics["train"][ZERO_ADVANTAGE_FRAC_KEY].append(zero_frac)
+        self._install_advantages(result, advantages_full, "advantage_baseline='batch'")
 
     def _apply_rlrr_advantages(self, result: dict[str, torch.Tensor | Any]) -> None:
         """Replace advantages with RLRR ones, recomputed on the full gathered reward set in TRL's group order. Train
@@ -311,8 +343,9 @@ class DistributedOnlineGRPOTrainer(
 
     def _apply_std_floor_advantages(self, result: dict[str, torch.Tensor | Any]) -> None:
         """Replace advantages with ones whose std divisor honours ``scale_rewards_std_floor``, on the full gathered
-        set; TRL divides by a fixed ``std + 1e-4``. Train mode only."""
-        if self._scale_rewards_std_floor <= 0:
+        set; TRL divides by a fixed ``std + 1e-4``. Under ``advantage_baseline == "batch"`` the batch-centered hook
+        already applied ``scale_rewards_std_floor``. Train mode only."""
+        if self._scale_rewards_std_floor <= 0 or getattr(self, "_advantage_baseline", "group") == "batch":
             return
         gathered = self._gathered_rewards()
         if gathered is None:

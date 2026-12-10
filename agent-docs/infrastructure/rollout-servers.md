@@ -284,9 +284,11 @@ lists no backend, so no engine serves it.
   base. The `isr_engine_reference` re-score names the newest version the same way.
 - **Base no push carries.** A family whose `weight_sync_refusal` is set is never pushed, and runs only on a backend
   its spec lists in `adapter_sync_backends`: Inkling 2 (frozen NVFP4/MXFP8 experts; attention LoRA, with or without expert LoRA) on vLLM.
-  Every server must serve the trainer's launch base from the start, by the match under **Restart**; the preflight
-  skips its quantization and MoE-runner checks, and the trainer forms no weight-sync group. A server that serves
-  another base fails the sync. Inkling-2-Mini lists no backend and is refused on every one.
+  Setting `rollout_adapter_skip_base_push: true` beside `rollout_adapter_sync: true` takes the same HTTP-only path for
+  any model whose frozen base the servers already load at launch (for example, across containers with no shared NCCL
+  network). Every server must serve the trainer's launch base from the start, by the match under **Restart**; the
+  preflight skips its quantization and MoE-runner checks, and the trainer forms no weight-sync group. A server that
+  serves another base fails the sync. Inkling-2-Mini lists no backend and is refused on every one.
 - **Retirement.** After each load the ranks join the versions their episodes still hold, and rank 0 unloads the
   others. An episode cancelled at its deadline can outlive its lease; SGLang's unload then waits for its request.
   On SGLang an unload frees the adapter's slot and its host copy, and GPU memory stays flat, since the adapter pool is

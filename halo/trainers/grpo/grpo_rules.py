@@ -157,6 +157,59 @@ def reject_unbalanceable_token_mass(args) -> None:
         )
 
 
+def reject_invalid_advantage_baseline(
+    advantage_baseline: str,
+    grpo_args,
+    *,
+    drop_degenerate_groups: bool,
+    use_maxrl: bool,
+    use_rlrr: bool = False,
+    dp_world_size: int | None = None,
+) -> None:
+    """Refuse ``num_generations < 2`` under group-relative advantages and every group-only option beside a
+    batch-centered baseline (StableReinforce / FlashREINFORCE)."""
+    if advantage_baseline == "group":
+        num_generations = getattr(grpo_args, "num_generations", None)
+        if num_generations is not None and num_generations < 2:
+            raise ValueError(
+                f"num_generations={num_generations} requires advantage_baseline='batch': group-relative "
+                "advantages need at least 2 generations per prompt. Set advantage_baseline: batch (with "
+                "drop_degenerate_groups: false and scale_rewards: none or 'batch'), or raise num_generations >= 2."
+            )
+        return
+    if advantage_baseline != "batch":
+        raise ValueError(f"Unknown advantage_baseline={advantage_baseline!r}; expected 'group' or 'batch'.")
+    reasons = []
+    if grpo_args.scale_rewards == "group":
+        reasons.append(
+            "scale_rewards='group' (no per-prompt group std exists; set scale_rewards to 'none' or 'batch')"
+        )
+    if drop_degenerate_groups:
+        reasons.append(
+            "drop_degenerate_groups=true (group degeneracy does not apply to a batch baseline and drops every "
+            "singleton prompt; set drop_degenerate_groups: false)"
+        )
+    if use_maxrl:
+        reasons.append("use_maxrl=true (MaxRL divides by each prompt's group mean)")
+    if use_rlrr:
+        reasons.append("use_rlrr=true (RLRR ranks completions within each prompt group)")
+    if dp_world_size is not None:
+        per_device = getattr(grpo_args, "per_device_train_batch_size", None)
+        steps = getattr(grpo_args, "steps_per_generation", None) or getattr(
+            grpo_args, "gradient_accumulation_steps", None
+        )
+        round_rows = per_device * steps * dp_world_size if per_device is not None and steps is not None else None
+    else:
+        round_rows = getattr(grpo_args, "generation_batch_size", None)
+    if round_rows is not None and round_rows < 2:
+        reasons.append(
+            f"generation round of {round_rows} rollout(s) (a batch-centered baseline needs at least 2 distinct "
+            "rollouts per update)"
+        )
+    if reasons:
+        raise ValueError(f"advantage_baseline='batch' is not supported with: {'; '.join(reasons)}.")
+
+
 def reject_conflicting_advantage_hooks(
     grpo_args,
     rlrr_config: RLRRConfig | None,
@@ -166,8 +219,18 @@ def reject_conflicting_advantage_hooks(
     balance_token_mass: bool,
     recomputes_from_gathered_rewards: bool,
     use_maxrl: bool,
+    advantage_baseline: str = "group",
+    dp_world_size: int | None = None,
 ) -> None:
     """Refuse the online advantage hooks the GRPO config or another hook cancels or diverges from."""
+    reject_invalid_advantage_baseline(
+        advantage_baseline,
+        grpo_args,
+        drop_degenerate_groups=drop_degenerate_groups,
+        use_maxrl=use_maxrl,
+        use_rlrr=rlrr_config is not None,
+        dp_world_size=dp_world_size,
+    )
     # Ahead of the inert-floor check, which a floor beside MaxRL would also trip with a less direct message.
     if use_maxrl:
         reject_conflicting_maxrl(grpo_args.scale_rewards, std_floor)
@@ -195,7 +258,7 @@ def reject_conflicting_advantage_hooks(
     # Every hook re-derives its values from the gathered rewards summed as TRL's sum_then_normalize branch does.
     if recomputes_from_gathered_rewards and grpo_args.multi_objective_aggregation != "sum_then_normalize":
         raise ValueError(
-            "RLRR / drop_degenerate_groups / scale_rewards_std_floor / use_maxrl recompute rewards "
-            "with TRL's sum_then_normalize aggregation; multi_objective_aggregation="
+            "RLRR / drop_degenerate_groups / scale_rewards_std_floor / advantage_baseline='batch' / use_maxrl "
+            "recompute rewards with TRL's sum_then_normalize aggregation; multi_objective_aggregation="
             f"{grpo_args.multi_objective_aggregation!r} would silently diverge."
         )

@@ -39,9 +39,8 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from trl import GRPOConfig
-
 from halo.config_validation import reject_unsupported_args
+from halo.configs.grpo import HaloGRPOConfig
 from halo.configs.grpo_environmental import AsyncRolloutConfig, EnvironmentalGRPOScriptArguments, EnvironmentConfig
 from halo.configs.parallelism_arguments import ParallelismArguments
 from halo.configs.script_arguments import DEFAULT_ANSWER_FIELD, ModelArguments
@@ -103,11 +102,13 @@ from halo.runtime.collectives import barrier, combine_across_ranks
 from halo.runtime.consensus import rank0_verdict
 from halo.runtime.ranks import is_global_main_process
 from halo.trainers.grpo.environmental.environmental_rules import (
+    reject_batch_baseline_reasoning_terms,
     reject_unsupported_score_centering,
     reject_whole_trajectory_render_of_rewritten_view,
 )
 from halo.trainers.grpo.environmental.trainer import DistributedAsyncEnvironmentalGRPOTrainer
 from halo.trainers.grpo.environmental.trajectory_tokenize import rollout_template_kwargs
+from halo.trainers.grpo.grpo_rules import reject_invalid_advantage_baseline
 from halo.trainers.grpo.rollout.engine_preflight import (
     ServerRequirements,
     verify_context_window,
@@ -223,7 +224,11 @@ def server_requirements(async_config: AsyncRolloutConfig, environment, model) ->
         sampled_token_ids=async_config.train_on_sampled_tokens,
         weight_precision=async_config.rollout_weight_precision,
         candidate_logprobs=async_config.score_centering_top_k or 0,
-        pushes_base=pushes_base(model, adapter_sync=async_config.rollout_adapter_sync),
+        pushes_base=pushes_base(
+            model,
+            adapter_sync=async_config.rollout_adapter_sync,
+            skip_base_push=getattr(async_config, "rollout_adapter_skip_base_push", False),
+        ),
         model_types=config_model_types(model.config),
         patches=frozenset(required_patches[t] for t in config_model_types(model.config) if t in required_patches),
         llama_4_scale_start=llama_4_query_scale_start(model.config),
@@ -360,7 +365,7 @@ def main():
         EnvironmentalGRPOScriptArguments,
         EnvironmentConfig,
         AsyncRolloutConfig,
-        GRPOConfig,
+        HaloGRPOConfig,
         ModelArguments,
         ParallelismArguments,
     )
@@ -374,7 +379,10 @@ def main():
     # model.language_model.layers.*.
     reject_unsupported_args("Environmental GRPO", text_only_model=args.text_only_model)
     # The script pins max_completion_length to rollout_max_tokens below, so any other value is discarded.
-    if grpo_config.max_completion_length not in (GRPOConfig.max_completion_length, async_config.rollout_max_tokens):
+    if grpo_config.max_completion_length not in (
+        HaloGRPOConfig.max_completion_length,
+        async_config.rollout_max_tokens,
+    ):
         raise ValueError(
             f"max_completion_length={grpo_config.max_completion_length} is not a knob under Environmental "
             f"GRPO: each turn generates up to rollout_max_tokens ({async_config.rollout_max_tokens}), which "
@@ -392,6 +400,16 @@ def main():
     if not async_config.rollout_thinking:
         probe_env.reject_settings_without_thinking()
     reject_whole_trajectory_render_of_rewritten_view(probe_env, async_config.train_on_sampled_tokens)
+    if async_config.advantage_baseline == "batch":
+        efforts = efforts_by_level(
+            probe_env,
+            max_tokens=async_config.rollout_max_tokens,
+            max_thinking_tokens=async_config.rollout_max_thinking_tokens,
+            max_answer_tokens=async_config.rollout_max_answer_tokens,
+            max_episode_tokens=async_config.rollout_max_episode_tokens,
+        )
+        prices_reasoning = any(probe_env.reasoning_terms_for_effort(level)[1] > 0 for level in efforts)
+        reject_batch_baseline_reasoning_terms(async_config, probe_env, price_on=prices_reasoning)
 
     context = init_training_script(
         args,
@@ -403,6 +421,13 @@ def main():
         row_sources=(async_config,),
     )
     parallelism_config = context.parallelism_config
+    reject_invalid_advantage_baseline(
+        async_config.advantage_baseline,
+        grpo_config,
+        drop_degenerate_groups=async_config.drop_degenerate_groups,
+        use_maxrl=async_config.use_maxrl,
+        dp_world_size=parallelism_config.data_parallel_size,
+    )
 
     # The family's verdict, before the datasets, the load and the server preflights it would pay for first.
     checkpoint_config, _ = probe_checkpoint(

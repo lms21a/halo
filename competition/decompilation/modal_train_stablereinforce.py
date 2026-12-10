@@ -144,6 +144,7 @@ def _launch_sglang_server() -> None:
         str(tp_size),
         "--dtype",
         "bfloat16",
+        "--language-model-only",
         "--context-length",
         "32768",
         "--mem-fraction-static",

@@ -157,7 +157,7 @@ def _launch_sglang_server() -> None:
         "muse",
         "--enable-lora",
         "--max-lora-rank",
-        "64",
+        "16",
         "--lora-target-modules",
         "q_proj",
         "k_proj",
@@ -167,9 +167,9 @@ def _launch_sglang_server() -> None:
         "up_proj",
         "down_proj",
         "--max-loaded-loras",
-        "8",
-        "--max-loras-per-batch",
         "4",
+        "--max-loras-per-batch",
+        "2",
     ]
     sys.stdout.write(f"Launching SGLang: {' '.join(command)}\n")
     sys.stdout.flush()
@@ -183,7 +183,7 @@ def _launch_sglang_server() -> None:
     secrets=_server_secrets(),
     max_containers=1,
     scaledown_window=900,
-    timeout=6 * 3600,
+    timeout=10 * 3600,
 )
 @modal.concurrent(max_inputs=128)
 @modal.web_server(SGLANG_PORT, startup_timeout=600.0, requires_proxy_auth=True)
@@ -198,7 +198,7 @@ def sglang_server_0() -> None:
     secrets=_server_secrets(),
     max_containers=1,
     scaledown_window=900,
-    timeout=6 * 3600,
+    timeout=10 * 3600,
 )
 @modal.concurrent(max_inputs=128)
 @modal.web_server(SGLANG_PORT, startup_timeout=600.0, requires_proxy_auth=True)
@@ -262,7 +262,7 @@ def _write_effective_config(
     cpu=16,
     volumes={"/mnt/halo": volume},
     secrets=_trainer_secrets(),
-    timeout=6 * 3600,
+    timeout=10 * 3600,
 )
 def train_stablereinforce(
     upstream_urls: list[str],
@@ -300,6 +300,7 @@ def train_stablereinforce(
             modal_key=modal_key,
             modal_secret=modal_secret,
             listen_port=SGLANG_PORT + idx,
+            request_timeout_s=900.0,
         )
         proxy.start()
         proxies.append(proxy)

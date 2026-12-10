@@ -45,7 +45,7 @@ class ModalAuthReverseProxy:
         modal_secret: str,
         listen_host: str = "127.0.0.1",
         listen_port: int = 30000,
-        request_timeout_s: float = 600.0,
+        request_timeout_s: float = 900.0,
         pool_maxsize: int = 128,
     ) -> None:
         if not modal_key or not modal_secret:
@@ -111,15 +111,18 @@ class ModalAuthReverseProxy:
                     return
 
                 payload = resp.content if method != "HEAD" else b""
-                self.send_response(resp.status_code)
-                for key, value in resp.headers.items():
-                    if key.lower() in _HOP_BY_HOP_HEADERS or key.lower() == "content-encoding":
-                        continue
-                    self.send_header(key, value)
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                if payload:
-                    self.wfile.write(payload)
+                try:
+                    self.send_response(resp.status_code)
+                    for key, value in resp.headers.items():
+                        if key.lower() in _HOP_BY_HOP_HEADERS or key.lower() == "content-encoding":
+                            continue
+                        self.send_header(key, value)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    if payload:
+                        self.wfile.write(payload)
+                except (BrokenPipeError, ConnectionResetError):
+                    logger.debug("modal-proxy: client closed connection before %s %s finished", method, self.path)
 
         class _Server(ThreadingHTTPServer):
             allow_reuse_address = True

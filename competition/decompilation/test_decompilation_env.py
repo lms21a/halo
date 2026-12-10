@@ -172,7 +172,7 @@ def test_stablereinforce_yaml_recipe_parses_and_passes_all_gates(isolated_regist
 
     assert async_cfg.advantage_baseline == "batch"
     assert grpo_cfg.num_generations == 1
-    assert grpo_cfg.generation_batch_size == 32
+    assert grpo_cfg.generation_batch_size == 48
     assert async_cfg.score_centering_top_k == 32
     assert async_cfg.score_centering_weights == "mis"
     assert async_cfg.rollout_adapter_sync is True

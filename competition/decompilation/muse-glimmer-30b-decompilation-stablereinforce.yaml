@@ -30,15 +30,15 @@ environment_kwargs:
   first_c_block: true
 
 # --- Ray Workers ---
-rollout_actor_budget: 32
+rollout_actor_budget: 48
 
 # --- Rollout Servers (local auth reverse-proxy to Modal SGLang) ---
 rollout_backend: sglang
 rollout_server_url: "http://127.0.0.1:30000"
 rollout_connection_timeout: 300.0
-request_timeout: 480.0
-episode_timeout: 900.0
-max_retries: 2
+request_timeout: 780.0
+episode_timeout: 1200.0
+max_retries: 1
 rollout_adapter_sync: true
 rollout_adapter_skip_base_push: true
 sync_weights_every_n_steps: 1
@@ -89,8 +89,8 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_atten
 
 # --- Training ---
 per_device_train_batch_size: 1
-gradient_accumulation_steps: 32
-num_train_epochs: 1.0                 # 1,957 unique GCC prompts / 32 per step = 61 steps (~1 full unique epoch)
+gradient_accumulation_steps: 48
+num_train_epochs: 1.0                 # 1,957 unique GCC prompts / 48 per step = 40 steps (~1 full unique epoch)
 use_chunked_grpo_logprobs: true
 packed_microbatch_tokens: 32768
 gradient_checkpointing: true
@@ -99,7 +99,7 @@ gradient_checkpointing_kwargs:
 learning_rate: 1.0e-05                # calibrated for KL-free online StableReinforce warm-starting from s36 LoRA
 weight_decay: 0.01
 lr_scheduler_type: cosine
-warmup_steps: 5
+warmup_steps: 4
 max_grad_norm: 1.0
 seed: 42
 remove_unused_columns: false
@@ -109,7 +109,7 @@ dataloader_drop_last: true
 output_dir: /mnt/halo/checkpoints/stablereinforce-muse-glimmer-30b-decompilation-lora
 eval_strategy: "no"
 save_strategy: steps
-save_steps: 15
+save_steps: 10
 save_total_limit: 5
 save_only_model: true
 logging_steps: 1

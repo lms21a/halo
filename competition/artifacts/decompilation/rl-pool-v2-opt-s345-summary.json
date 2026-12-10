@@ -1,0 +1,41 @@
+{
+  "source_pool": "rl-train-prompts-v2.jsonl",
+  "source_pool_sha256": "3d5fcde66d65f212a9586bfed79aea56a545b1f41a2daa54223f2fab5d44f109",
+  "filter": {
+    "variants": [
+      "gcc-O2",
+      "gcc-O3",
+      "gcc-Os"
+    ],
+    "min_stage": 3
+  },
+  "functions_total": 393,
+  "prompts_total": 1061,
+  "prompts_by_origin": {
+    "rl_pool": 656,
+    "sft_train": 405
+  },
+  "prompts_by_stage": {
+    "3": 311,
+    "4": 419,
+    "5": 331
+  },
+  "prompts_by_variant": {
+    "gcc-O2": 393,
+    "gcc-O3": 275,
+    "gcc-Os": 393
+  },
+  "prompts_by_topic": {
+    "grids": 153,
+    "numeric": 67,
+    "optimization": 185,
+    "ordering": 115,
+    "records": 137,
+    "representation": 52,
+    "sequences": 112,
+    "signal": 76,
+    "state-machines": 103,
+    "text": 61
+  },
+  "prompts_jsonl_sha256": "694bb937801ff640126941c4d5a43c129b44e281ebdc50653ae09ace34c42c91"
+}

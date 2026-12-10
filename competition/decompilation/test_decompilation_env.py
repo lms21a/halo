@@ -154,9 +154,16 @@ def test_extract_init_adapter_arg():
     assert rest2 == ["cfg.yaml", "--seed=7"]
 
 
-def test_stablereinforce_yaml_recipe_parses_and_passes_all_gates(isolated_registry):
+@pytest.mark.parametrize(
+    "recipe_name",
+    [
+        "muse-glimmer-30b-decompilation-stablereinforce.yaml",
+        "muse-glimmer-30b-decompilation-stablereinforce-opt.yaml",
+    ],
+)
+def test_stablereinforce_yaml_recipe_parses_and_passes_all_gates(isolated_registry, recipe_name):
     register_decompilation_environment()
-    recipe = _DECOMP_DIR / "muse-glimmer-30b-decompilation-stablereinforce.yaml"
+    recipe = _DECOMP_DIR / recipe_name
     parser = HaloArgumentParser(
         (
             EnvironmentalGRPOScriptArguments,

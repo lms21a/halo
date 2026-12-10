@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 # Per attempt; the calls that block on the engine have their own deadlines.
 POST_TIMEOUT_S = 60
-HTTP_PROBE_TIMEOUT_S = 10
+HTTP_PROBE_TIMEOUT_S = 30
 # A merely busy scheduler still answers a 1-token probe in time; a wedged one is reported, not waited out.
 GENERATION_PROBE_TIMEOUT_S = 60.0
 # One group's formation: the engine's join and the trainer's rendezvous. Read once at import, like the chunk deadline.

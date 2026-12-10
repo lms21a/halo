@@ -14,9 +14,8 @@ from halo.weight_sync.clients.server_calls import map_concurrently
 
 logger = logging.getLogger(__name__)
 
-# The probes retry a refused connection for about a second: a server that is down is reported at once, where the
-# clients' default backoff (4, 8, 16 and 32 s) holds a sync or a step for a minute.
-_PROBE_RETRY = Retry(connect=2, read=1, status=0, backoff_factor=0.5, allowed_methods=["GET"])
+# Refused connections fail fast (~1s), while read retries tolerate a server busy decoding a full batch.
+_PROBE_RETRY = Retry(connect=2, read=2, status=0, backoff_factor=1.0, allowed_methods=["GET"])
 
 
 class AdapterServers:

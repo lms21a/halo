@@ -25,6 +25,8 @@ from competition.decompilation.decompilation_env import (  # noqa: E402
     register_decompilation_environment,
 )
 from competition.decompilation.modal_proxy import ModalAuthReverseProxy  # noqa: E402
+from competition.decompilation.rl_pool import all_items as load_rl_pool_items  # noqa: E402
+from competition.decompilation.train_stablereinforce import extract_init_adapter_arg  # noqa: E402
 
 from halo.configs.grpo import HaloGRPOConfig  # noqa: E402
 from halo.configs.grpo_environmental import AsyncRolloutConfig, EnvironmentalGRPOScriptArguments, EnvironmentConfig  # noqa: E402
@@ -117,12 +119,39 @@ def test_decompilation_env_length_cap_penalty_shaping():
 def test_decompilation_env_refuses_validation_and_heldout_items():
     env = DecompilationEnvironment()
     _, val_item = _first_train_and_val_specs()
+    # Admits all 420 GCC train functions (180 sft_train + 240 rl_pool)
+    assert len(env._train_specs) == 420
     with pytest.raises(ValueError, match="non-training item"):
         env.reset(["Recover this function"], [{"id": f"{val_item.id}-gcc-O2"}])
     with pytest.raises(ValueError, match="non-training item"):
         env.reset(["Recover this function"], [{"id": "hg01-gcc-O2"}])
+    with pytest.raises(ValueError, match="non-training item"):
+        env.reset(["Recover this function"], [{"id": "h01-gcc-O2"}])
+    # Refuses Clang variants to preserve GCC-only training transfer
+    with pytest.raises(ValueError, match="unknown variant"):
+        env.reset(["Recover this function"], [{"id": "r001-clang-O2"}])
     with pytest.raises(ValueError, match="context\\['id'\\]"):
         env.reset(["Recover this function"], [{}])
+
+
+def test_decompilation_env_grades_rl_pool_item_across_new_gcc_variants():
+    env = DecompilationEnvironment()
+    rl_item = load_rl_pool_items()[0]
+    for variant in ("gcc-O1", "gcc-Os"):
+        ids, _ = env.reset(["Recover this function"], [{"id": f"{rl_item.id}-{variant}"}])
+        step = env.step(ids, [f"```c\n{rl_item.source}\n```"], [{}])[0]
+        assert step.done and not step.truncated
+        assert step.trajectory.total_reward == 1.0
+        assert step.trajectory.info["slices"]["variant"] == variant
+
+
+def test_extract_init_adapter_arg():
+    adapter, rest = extract_init_adapter_arg(["cfg.yaml", "--init_adapter=/mnt/halo/ckpt", "--max_steps=2"])
+    assert adapter == "/mnt/halo/ckpt"
+    assert rest == ["cfg.yaml", "--max_steps=2"]
+    adapter2, rest2 = extract_init_adapter_arg(["cfg.yaml", "--init_adapter", "/mnt/halo/ckpt2", "--seed=7"])
+    assert adapter2 == "/mnt/halo/ckpt2"
+    assert rest2 == ["cfg.yaml", "--seed=7"]
 
 
 def test_stablereinforce_yaml_recipe_parses_and_passes_all_gates(isolated_registry):

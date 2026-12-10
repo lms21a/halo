@@ -1,0 +1,251 @@
+{
+  "compiler": "gcc (Ubuntu 11.3.0-1ubuntu1~22.04) 11.3.0",
+  "variants": [
+    "gcc-O0",
+    "gcc-O1",
+    "gcc-O2",
+    "gcc-O3",
+    "gcc-Os"
+  ],
+  "functions_total": 420,
+  "functions_sft_train": 180,
+  "functions_rl_pool": 240,
+  "prompts_total": 1957,
+  "prompts_by_origin": {
+    "sft_train": 821,
+    "rl_pool": 1136
+  },
+  "prompts_by_stage": {
+    "1": 32,
+    "2": 78,
+    "3": 553,
+    "4": 735,
+    "5": 559
+  },
+  "prompts_by_topic": {
+    "grids": 266,
+    "numeric": 139,
+    "optimization": 320,
+    "ordering": 203,
+    "records": 253,
+    "representation": 108,
+    "sequences": 215,
+    "signal": 142,
+    "state-machines": 196,
+    "text": 115
+  },
+  "prompts_by_variant": {
+    "gcc-O0": 420,
+    "gcc-O1": 420,
+    "gcc-O2": 419,
+    "gcc-O3": 283,
+    "gcc-Os": 415
+  },
+  "max_reserved_jaccard": 0.2439,
+  "max_train_jaccard": 0.3434,
+  "top_reserved_overlaps": [
+    {
+      "id": "r144",
+      "name": "longest_balanced_paren_span",
+      "stage": 3,
+      "topic": "text",
+      "max_reserved_jaccard": 0.2439,
+      "nearest_reserved": "f22",
+      "max_train_jaccard": 0.1364,
+      "nearest_train": "r185"
+    },
+    {
+      "id": "r146",
+      "name": "camel_to_snake_inplace",
+      "stage": 4,
+      "topic": "text",
+      "max_reserved_jaccard": 0.2222,
+      "nearest_reserved": "f23",
+      "max_train_jaccard": 0.173,
+      "nearest_train": "r139"
+    },
+    {
+      "id": "r185",
+      "name": "boyer_moore_strict_majority",
+      "stage": 3,
+      "topic": "sequences",
+      "max_reserved_jaccard": 0.2123,
+      "nearest_reserved": "q38",
+      "max_train_jaccard": 0.1398,
+      "nearest_train": "r050"
+    },
+    {
+      "id": "r042",
+      "name": "stable_residue_front",
+      "stage": 3,
+      "topic": "ordering",
+      "max_reserved_jaccard": 0.2051,
+      "nearest_reserved": "f19",
+      "max_train_jaccard": 0.1484,
+      "nearest_train": "r037"
+    },
+    {
+      "id": "r183",
+      "name": "longest_bitonic_mountain",
+      "stage": 3,
+      "topic": "sequences",
+      "max_reserved_jaccard": 0.1825,
+      "nearest_reserved": "f09",
+      "max_train_jaccard": 0.2732,
+      "nearest_train": "r182"
+    },
+    {
+      "id": "r184",
+      "name": "double_delta_codec_inplace",
+      "stage": 3,
+      "topic": "sequences",
+      "max_reserved_jaccard": 0.1788,
+      "nearest_reserved": "f20",
+      "max_train_jaccard": 0.134,
+      "nearest_train": "r125"
+    },
+    {
+      "id": "r047",
+      "name": "comb_sort_capped_swaps",
+      "stage": 4,
+      "topic": "ordering",
+      "max_reserved_jaccard": 0.1576,
+      "nearest_reserved": "f19",
+      "max_train_jaccard": 0.2703,
+      "nearest_train": "r038"
+    },
+    {
+      "id": "r186",
+      "name": "rotate_left_three_reversals",
+      "stage": 3,
+      "topic": "sequences",
+      "max_reserved_jaccard": 0.1575,
+      "nearest_reserved": "f18",
+      "max_train_jaccard": 0.124,
+      "nearest_train": "r038"
+    },
+    {
+      "id": "r139",
+      "name": "collapse_ws_trim_edges",
+      "stage": 3,
+      "topic": "text",
+      "max_reserved_jaccard": 0.1564,
+      "nearest_reserved": "f23",
+      "max_train_jaccard": 0.1417,
+      "nearest_train": "r188"
+    },
+    {
+      "id": "r182",
+      "name": "longest_alternating_sign_span",
+      "stage": 3,
+      "topic": "sequences",
+      "max_reserved_jaccard": 0.152,
+      "nearest_reserved": "q36",
+      "max_train_jaccard": 0.1364,
+      "nearest_train": "s197"
+    }
+  ],
+  "top_train_overlaps": [
+    {
+      "id": "r150",
+      "name": "bracket_quote_stack_validator",
+      "stage": 4,
+      "topic": "text",
+      "max_reserved_jaccard": 0.0853,
+      "nearest_reserved": "h10",
+      "max_train_jaccard": 0.3434,
+      "nearest_train": "r168"
+    },
+    {
+      "id": "r017",
+      "name": "rod_cut_saw_fee",
+      "stage": 4,
+      "topic": "optimization",
+      "max_reserved_jaccard": 0.1301,
+      "nearest_reserved": "f10",
+      "max_train_jaccard": 0.335,
+      "nearest_train": "r015"
+    },
+    {
+      "id": "r006",
+      "name": "ring_nonadjacent_gain",
+      "stage": 3,
+      "topic": "optimization",
+      "max_reserved_jaccard": 0.1241,
+      "nearest_reserved": "f10",
+      "max_train_jaccard": 0.3203,
+      "nearest_train": "r001"
+    },
+    {
+      "id": "r029",
+      "name": "balloon_burst_interval_dp",
+      "stage": 5,
+      "topic": "optimization",
+      "max_reserved_jaccard": 0.0709,
+      "nearest_reserved": "f10",
+      "max_train_jaccard": 0.3192,
+      "nearest_train": "r025"
+    },
+    {
+      "id": "r055",
+      "name": "lis_backtrack_compact",
+      "stage": 5,
+      "topic": "ordering",
+      "max_reserved_jaccard": 0.0945,
+      "nearest_reserved": "f17",
+      "max_train_jaccard": 0.3091,
+      "nearest_train": "r046"
+    },
+    {
+      "id": "r067",
+      "name": "grid_island_perimeter_4conn",
+      "stage": 3,
+      "topic": "grids",
+      "max_reserved_jaccard": 0.0675,
+      "nearest_reserved": "f19",
+      "max_train_jaccard": 0.3014,
+      "nearest_train": "r061"
+    },
+    {
+      "id": "r105",
+      "name": "sig_adaptive_dpcm_codec",
+      "stage": 5,
+      "topic": "signal",
+      "max_reserved_jaccard": 0.1003,
+      "nearest_reserved": "h03",
+      "max_train_jaccard": 0.288,
+      "nearest_train": "r096"
+    },
+    {
+      "id": "r102",
+      "name": "sig_median_5tap_border_mode",
+      "stage": 4,
+      "topic": "signal",
+      "max_reserved_jaccard": 0.0657,
+      "nearest_reserved": "f19",
+      "max_train_jaccard": 0.2837,
+      "nearest_train": "r093"
+    },
+    {
+      "id": "r093",
+      "name": "sig_triangular_fir_smooth",
+      "stage": 3,
+      "topic": "signal",
+      "max_reserved_jaccard": 0.072,
+      "nearest_reserved": "q14",
+      "max_train_jaccard": 0.2836,
+      "nearest_train": "r063"
+    },
+    {
+      "id": "r087",
+      "name": "grid_match3_gravity_step",
+      "stage": 5,
+      "topic": "grids",
+      "max_reserved_jaccard": 0.0775,
+      "nearest_reserved": "q40",
+      "max_train_jaccard": 0.2831,
+      "nearest_train": "r081"
+    }
+  ],
+  "prompts_jsonl_sha256": "3d5fcde66d65f212a9586bfed79aea56a545b1f41a2daa54223f2fab5d44f109"
+}

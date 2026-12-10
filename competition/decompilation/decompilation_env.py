@@ -29,16 +29,18 @@ _DECOMP_DIR = str(Path(__file__).resolve().parent)
 if _DECOMP_DIR not in sys.path:
     sys.path.insert(0, _DECOMP_DIR)
 
+import build_rl_pool  # noqa: E402
 import build_sft  # noqa: E402
 import corpus as decomp_corpus  # noqa: E402
 import isolation  # noqa: E402
 import pilot  # noqa: E402
+from competition.decompilation.rl_pool import all_items as load_rl_pool_items  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 SandboxMode = Literal["auto", "bwrap", "subprocess"]
 _VALID_SANDBOX_MODES = ("auto", "bwrap", "subprocess")
-_VALID_VARIANTS = frozenset(build_sft.VARIANTS)
+_VALID_VARIANTS = frozenset(build_rl_pool.GCC_TRAIN_VARIANTS)
 _SUBPROCESS_AS_LIMIT_BYTES = 1024 * 1024 * 1024
 _FENCE_RE = re.compile(r"```(?:c|C)?[^\S\n]*\n(.*?)\n?```", flags=re.DOTALL)
 
@@ -200,17 +202,22 @@ def _grade_with_backend(
     }
 
 
-def _load_train_specs() -> dict[str, tuple[Any, int, bytes]]:
-    """Strictly the 180 GCC train functions from ``build_sft.partition`` — never validation or held-out."""
+def _load_train_specs() -> dict[str, tuple[Any, int | None, bytes | None]]:
+    """Strictly the verified GCC training functions (180 sft-train + 240 rl_pool) — never validation, dev, or held-out."""
     specs = [row for module in build_sft.MODULES for row in module.items()]
     splits = build_sft.partition(specs)
-    return {
+    train_map: dict[str, tuple[Any, int | None, bytes | None]] = {
         item.id: (item, gold_ret, gold_payload) for item, gold_ret, gold_payload in specs if splits[item.id] == "train"
     }
+    for item in load_rl_pool_items():
+        if item.id in train_map:
+            raise ValueError(f"Duplicate training item id {item.id!r} between build_sft and rl_pool")
+        train_map[item.id] = (item, None, None)
+    return train_map
 
 
 class DecompilationEnvironment(EnvironmentBase):
-    """Single-turn execution-graded x86-64 C11 decompilation environment over the 180 GCC training functions."""
+    """Single-turn execution-graded x86-64 C11 decompilation environment over the GCC training function pool."""
 
     DEFAULT_MAX_TURNS = 1
     requires_answer = False
@@ -301,7 +308,6 @@ class DecompilationEnvironment(EnvironmentBase):
             .replace("PILOT_PROTOTYPE", item.signature)
             .replace("PILOT_CALL", pilot.CALLS[item.kind])
         )
-        witness = struct.pack("<i", gold_return) + b"\xa5" * 8 + gold_payload + b"\xa5" * (72 - len(gold_payload))
         backend = self._resolve_backend()
         with tempfile.TemporaryDirectory(prefix="halo-decomp-ref-") as tmp:
             folder = Path(tmp)
@@ -310,8 +316,12 @@ class DecompilationEnvironment(EnvironmentBase):
                 expected = isolation.run_program(exe, inputs, folder)
             else:
                 expected = _compile_and_run_subprocess(item.source, driver, item.signature, inputs, folder)
-        if len(expected) != len(vectors) * 84 or expected[:84] != witness:
-            raise RuntimeError(f"Reference output mismatch for train item {item_id}")
+        if len(expected) != len(vectors) * 84:
+            raise RuntimeError(f"Reference output length mismatch for train item {item_id}")
+        if gold_return is not None and gold_payload is not None:
+            witness = struct.pack("<i", gold_return) + b"\xa5" * 8 + gold_payload + b"\xa5" * (72 - len(gold_payload))
+            if expected[:84] != witness:
+                raise RuntimeError(f"Reference output witness mismatch for train item {item_id}")
         cached = _CachedReference(item=item, driver=driver, inputs=inputs, expected=expected)
         self._ref_cache[item_id] = cached
         return cached
@@ -328,7 +338,7 @@ class DecompilationEnvironment(EnvironmentBase):
         if item_id not in self._train_specs:
             raise ValueError(
                 f"DecompilationEnvironment refused non-training item {item_id!r} (prompt id {prompt_id!r}): "
-                "only the 180 GCC training functions are admitted."
+                "only verified GCC training functions are admitted."
             )
         if variant not in _VALID_VARIANTS:
             raise ValueError(
@@ -397,5 +407,5 @@ class DecompilationEnvironment(EnvironmentBase):
         return metrics
 
 
-def register_decompilation_environment() -> None:
-    register_environment("decompilation", lambda env_config: DecompilationEnvironment(**env_config))
+def register_decompilation_environment(*, override: bool = True) -> None:
+    register_environment("decompilation", lambda env_config: DecompilationEnvironment(**env_config), override=override)

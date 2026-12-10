@@ -46,6 +46,7 @@ SGLANG_PORT = 30000
 SGLANG_CHAT_TEMPLATE_LOCAL = REPO_ROOT / "jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja"
 SGLANG_CHAT_TEMPLATE_REMOTE = "/opt/halo-templates/muse-glimmer-reasoning-effort.jinja"
 DEFAULT_RECIPE = "competition/decompilation/muse-glimmer-30b-decompilation-stablereinforce.yaml"
+DEFAULT_INIT_ADAPTER = "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-offline-grpo-grpo1-r16-k4/checkpoint-36"
 IGNORE_PATTERNS = ["**/__pycache__/**", "**/*.pyc", "**/.pytest_cache/**", "**/.ruff_cache/**"]
 
 
@@ -267,6 +268,7 @@ def train_stablereinforce(
     run_name: str = "sr-r16",
     recipe: str = DEFAULT_RECIPE,
     dataset: str = "",
+    init_adapter: str = DEFAULT_INIT_ADAPTER,
     max_steps: int = -1,
     num_train_epochs: float = 0.0,
     learning_rate: float = 0.0,
@@ -316,6 +318,13 @@ def train_stablereinforce(
         str(effective_config),
         f"--output_dir={output_dir}",
     ]
+    if init_adapter:
+        if not Path(init_adapter).is_dir():
+            raise FileNotFoundError(
+                f"Warm-start adapter checkpoint {init_adapter!r} not found on Modal volume {VOLUME_NAME!r}. "
+                "Pass --init-adapter '' to train from scratch on base Muse-Glimmer-30B."
+            )
+        command.append(f"--init_adapter={init_adapter}")
     if max_steps > 0:
         command.append(f"--max_steps={max_steps}")
     if num_train_epochs > 0:
@@ -365,6 +374,7 @@ def main(
     run_name: str = "sr-r16",
     recipe: str = DEFAULT_RECIPE,
     dataset: str = "",
+    init_adapter: str = DEFAULT_INIT_ADAPTER,
     num_servers: int = 1,
     max_steps: int = -1,
     num_train_epochs: float = 0.0,
@@ -385,6 +395,7 @@ def main(
         run_name=run_name,
         recipe=recipe,
         dataset=dataset,
+        init_adapter=init_adapter,
         max_steps=max_steps,
         num_train_epochs=num_train_epochs,
         learning_rate=learning_rate,

@@ -70,9 +70,9 @@ score_centering_weights: mis
 score_centering_mis_low: 0.5
 score_centering_mis_high: 5.0
 
-# --- Dataset (strictly the 180 GCC train functions / 467 unique prompts) ---
+# --- Dataset (420 verified GCC train functions / 1,957 unique prompts across O0/O1/O2/O3/Os; zero Clang/val/heldout) ---
 dataset:
-  - /mnt/halo/datasets/gcc-decompilation-glm54-sft-v1/train-prompts.jsonl
+  - /mnt/halo/datasets/rl-decompilation-gcc-v2/rl-train-prompts-v2.jsonl
 prompt_field: prompt
 context_fields:
   - id
@@ -90,13 +90,13 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_atten
 # --- Training ---
 per_device_train_batch_size: 1
 gradient_accumulation_steps: 32
-num_train_epochs: 4.0
+num_train_epochs: 1.0                 # 1,957 unique GCC prompts / 32 per step = 61 steps (~1 full unique epoch)
 use_chunked_grpo_logprobs: true
 packed_microbatch_tokens: 32768
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-learning_rate: 3.0e-05
+learning_rate: 1.0e-05                # calibrated for KL-free online StableReinforce warm-starting from s36 LoRA
 weight_decay: 0.01
 lr_scheduler_type: cosine
 warmup_steps: 5

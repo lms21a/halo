@@ -339,7 +339,8 @@ def train_stablereinforce(
     if overwrite_output_dir:
         command.append("--overwrite_output_dir=true")
 
-    env = {**os.environ, "PYTHONPATH": CHECKOUT_ROOT}
+    # Keep Ray Unix sockets and GCC grading tempdirs on fast local /tmp (not FUSE /mnt/halo/tmp).
+    env = {**os.environ, "PYTHONPATH": CHECKOUT_ROOT, "TMPDIR": "/tmp"}
     log_path = log_dir / "modal-train.log"
     try:
         subprocess.run(["nvidia-smi"], check=False)

@@ -1,0 +1,144 @@
+{
+  "run_name": "muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2-opt",
+  "modal_eval_app": "ap-ZBSlKoaYF02gdhWjOmbyCg",
+  "seeds": [
+    42,
+    43
+  ],
+  "sampling": {
+    "temperature": 1.0,
+    "max_tokens": 16384
+  },
+  "models": {
+    "opt10": {
+      "checkpoint": "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2-opt/checkpoint-10",
+      "per_seed": {
+        "42": {
+          "val_both": 15,
+          "val_all": 14,
+          "val_o0": 18,
+          "val_o2": 17,
+          "val_o3": 17,
+          "val_pass": 52,
+          "val_raw": 25,
+          "val_cap": 4,
+          "hard_both": 3,
+          "hard_o0": 16,
+          "hard_o2": 4,
+          "hard_pass": 20,
+          "hard_raw": 18,
+          "hard_cap": 18,
+          "tot_both": 18,
+          "tot_pass": 72,
+          "tot_raw": 43,
+          "tot_cap": 22
+        },
+        "43": {
+          "val_both": 19,
+          "val_all": 16,
+          "val_o0": 19,
+          "val_o2": 20,
+          "val_o3": 16,
+          "val_pass": 55,
+          "val_raw": 36,
+          "val_cap": 2,
+          "hard_both": 6,
+          "hard_o0": 19,
+          "hard_o2": 7,
+          "hard_pass": 26,
+          "hard_raw": 24,
+          "hard_cap": 13,
+          "tot_both": 25,
+          "tot_pass": 81,
+          "tot_raw": 60,
+          "tot_cap": 15
+        }
+      },
+      "mean_2seed_42_43": {
+        "val_both": 17.0,
+        "val_all": 15.0,
+        "val_o0": 18.5,
+        "val_o2": 18.5,
+        "val_o3": 16.5,
+        "val_pass": 53.5,
+        "val_raw": 30.5,
+        "val_cap": 3.0,
+        "hard_both": 4.5,
+        "hard_o0": 17.5,
+        "hard_o2": 5.5,
+        "hard_pass": 23.0,
+        "hard_raw": 21.0,
+        "hard_cap": 15.5,
+        "tot_both": 21.5,
+        "tot_pass": 76.5,
+        "tot_raw": 51.5,
+        "tot_cap": 18.5
+      }
+    },
+    "opt20": {
+      "checkpoint": "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2-opt/checkpoint-20",
+      "per_seed": {
+        "42": {
+          "val_both": 13,
+          "val_all": 12,
+          "val_o0": 17,
+          "val_o2": 15,
+          "val_o3": 16,
+          "val_pass": 48,
+          "val_raw": 28,
+          "val_cap": 5,
+          "hard_both": 5,
+          "hard_o0": 13,
+          "hard_o2": 6,
+          "hard_pass": 19,
+          "hard_raw": 15,
+          "hard_cap": 21,
+          "tot_both": 18,
+          "tot_pass": 67,
+          "tot_raw": 43,
+          "tot_cap": 26
+        },
+        "43": {
+          "val_both": 18,
+          "val_all": 14,
+          "val_o0": 18,
+          "val_o2": 18,
+          "val_o3": 15,
+          "val_pass": 51,
+          "val_raw": 27,
+          "val_cap": 3,
+          "hard_both": 3,
+          "hard_o0": 17,
+          "hard_o2": 4,
+          "hard_pass": 21,
+          "hard_raw": 20,
+          "hard_cap": 15,
+          "tot_both": 21,
+          "tot_pass": 72,
+          "tot_raw": 47,
+          "tot_cap": 18
+        }
+      },
+      "mean_2seed_42_43": {
+        "val_both": 15.5,
+        "val_all": 13.0,
+        "val_o0": 17.5,
+        "val_o2": 16.5,
+        "val_o3": 15.5,
+        "val_pass": 49.5,
+        "val_raw": 27.5,
+        "val_cap": 4.0,
+        "hard_both": 4.0,
+        "hard_o0": 15.0,
+        "hard_o2": 5.0,
+        "hard_pass": 20.0,
+        "hard_raw": 17.5,
+        "hard_cap": 18.0,
+        "tot_both": 19.5,
+        "tot_pass": 69.5,
+        "tot_raw": 45.0,
+        "tot_cap": 22.0
+      }
+    }
+  }
+}

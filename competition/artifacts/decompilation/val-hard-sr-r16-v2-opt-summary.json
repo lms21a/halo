@@ -52,6 +52,26 @@
           "tot_pass": 81,
           "tot_raw": 60,
           "tot_cap": 15
+        },
+        "44": {
+          "val_both": 16,
+          "val_all": 15,
+          "val_o0": 18,
+          "val_o2": 18,
+          "val_o3": 16,
+          "val_pass": 52,
+          "val_raw": 30,
+          "val_cap": 3,
+          "hard_both": 5,
+          "hard_o0": 15,
+          "hard_o2": 5,
+          "hard_pass": 20,
+          "hard_raw": 20,
+          "hard_cap": 20,
+          "tot_both": 21,
+          "tot_pass": 72,
+          "tot_raw": 50,
+          "tot_cap": 23
         }
       },
       "mean_2seed_42_43": {
@@ -73,6 +93,170 @@
         "tot_pass": 76.5,
         "tot_raw": 51.5,
         "tot_cap": 18.5
+      },
+      "mean_3seed_42_43_44": {
+        "val_both": {
+          "mean": 16.667,
+          "std": 2.082,
+          "values": [
+            15,
+            19,
+            16
+          ]
+        },
+        "val_all": {
+          "mean": 15.0,
+          "std": 1.0,
+          "values": [
+            14,
+            16,
+            15
+          ]
+        },
+        "val_o0": {
+          "mean": 18.333,
+          "std": 0.577,
+          "values": [
+            18,
+            19,
+            18
+          ]
+        },
+        "val_o2": {
+          "mean": 18.333,
+          "std": 1.528,
+          "values": [
+            17,
+            20,
+            18
+          ]
+        },
+        "val_o3": {
+          "mean": 16.333,
+          "std": 0.577,
+          "values": [
+            17,
+            16,
+            16
+          ]
+        },
+        "val_pass": {
+          "mean": 53.0,
+          "std": 1.732,
+          "values": [
+            52,
+            55,
+            52
+          ]
+        },
+        "val_raw": {
+          "mean": 30.333,
+          "std": 5.508,
+          "values": [
+            25,
+            36,
+            30
+          ]
+        },
+        "val_cap": {
+          "mean": 3.0,
+          "std": 1.0,
+          "values": [
+            4,
+            2,
+            3
+          ]
+        },
+        "hard_both": {
+          "mean": 4.667,
+          "std": 1.528,
+          "values": [
+            3,
+            6,
+            5
+          ]
+        },
+        "hard_o0": {
+          "mean": 16.667,
+          "std": 2.082,
+          "values": [
+            16,
+            19,
+            15
+          ]
+        },
+        "hard_o2": {
+          "mean": 5.333,
+          "std": 1.528,
+          "values": [
+            4,
+            7,
+            5
+          ]
+        },
+        "hard_pass": {
+          "mean": 22.0,
+          "std": 3.464,
+          "values": [
+            20,
+            26,
+            20
+          ]
+        },
+        "hard_raw": {
+          "mean": 20.667,
+          "std": 3.055,
+          "values": [
+            18,
+            24,
+            20
+          ]
+        },
+        "hard_cap": {
+          "mean": 17.0,
+          "std": 3.606,
+          "values": [
+            18,
+            13,
+            20
+          ]
+        },
+        "tot_both": {
+          "mean": 21.333,
+          "std": 3.512,
+          "values": [
+            18,
+            25,
+            21
+          ]
+        },
+        "tot_pass": {
+          "mean": 75.0,
+          "std": 5.196,
+          "values": [
+            72,
+            81,
+            72
+          ]
+        },
+        "tot_raw": {
+          "mean": 51.0,
+          "std": 8.544,
+          "values": [
+            43,
+            60,
+            50
+          ]
+        },
+        "tot_cap": {
+          "mean": 20.0,
+          "std": 4.359,
+          "values": [
+            22,
+            15,
+            23
+          ]
+        }
       }
     },
     "opt20": {
@@ -140,5 +324,9 @@
         "tot_cap": 22.0
       }
     }
+  },
+  "modal_eval_apps": {
+    "seeds42_43": "ap-ZBSlKoaYF02gdhWjOmbyCg",
+    "seed44": "ap-pYcbcE8J3nAjFNSXZG0RxV"
   }
 }

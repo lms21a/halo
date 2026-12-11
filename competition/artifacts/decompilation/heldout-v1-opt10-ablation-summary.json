@@ -1,0 +1,461 @@
+{
+  "suite": "heldout-v1",
+  "dataset": "/mnt/halo/datasets/hf-heldout-decompilation-v1/data/test.jsonl",
+  "modal_eval_app": "ap-hrStWPD9OD6T2HZnnXao0u",
+  "seeds": [
+    42,
+    43
+  ],
+  "sampling": {
+    "temperature": 1.0,
+    "max_tokens": 16384
+  },
+  "note": "Post-hoc ablation on heldout-v1 for Stage 2 hard-curriculum online StableReinforce checkpoint opt10.",
+  "models": {
+    "opt10": {
+      "checkpoint": "/mnt/halo/checkpoints/muse-glimmer-30b-decompilation-stablereinforce-sr-r16-v2-opt/checkpoint-10",
+      "per_seed": {
+        "42": {
+          "total_passed": 146,
+          "total_prompts": 320,
+          "raw_passed": 90,
+          "both_levels_O0_O2": 28,
+          "raw_both_levels_O0_O2": 12,
+          "gcc_optimized_pair_O2_O3": 27,
+          "all_variants_4": 14,
+          "raw_all_variants_4": 2,
+          "by_level": {
+            "gcc-O0": 51,
+            "gcc-O2": 33,
+            "gcc-O3": 34,
+            "clang-O2": 28
+          },
+          "raw_by_level": {
+            "gcc-O0": 35,
+            "gcc-O2": 18,
+            "gcc-O3": 20,
+            "clang-O2": 17
+          },
+          "outcomes": {
+            "passed": 146,
+            "compile_error": 115,
+            "wrong_output": 55,
+            "timeout": 4
+          },
+          "raw_outcomes": {
+            "compile_error": 187,
+            "wrong_output": 39,
+            "passed": 90,
+            "timeout": 4
+          },
+          "length_capped": 113,
+          "mean_completion_tokens": 11257.4,
+          "by_stage": {
+            "1": {
+              "passed": 10,
+              "total": 12,
+              "both_levels": 2,
+              "functions": 3,
+              "by_level": {
+                "gcc-O0": 2,
+                "gcc-O2": 3,
+                "gcc-O3": 3,
+                "clang-O2": 2
+              }
+            },
+            "2": {
+              "passed": 23,
+              "total": 28,
+              "both_levels": 5,
+              "functions": 7,
+              "by_level": {
+                "gcc-O0": 7,
+                "gcc-O2": 5,
+                "gcc-O3": 6,
+                "clang-O2": 5
+              }
+            },
+            "3": {
+              "passed": 38,
+              "total": 56,
+              "both_levels": 7,
+              "functions": 14,
+              "by_level": {
+                "gcc-O0": 11,
+                "gcc-O2": 9,
+                "gcc-O3": 9,
+                "clang-O2": 9
+              }
+            },
+            "4": {
+              "passed": 56,
+              "total": 108,
+              "both_levels": 13,
+              "functions": 27,
+              "by_level": {
+                "gcc-O0": 18,
+                "gcc-O2": 15,
+                "gcc-O3": 14,
+                "clang-O2": 9
+              }
+            },
+            "5": {
+              "passed": 19,
+              "total": 116,
+              "both_levels": 1,
+              "functions": 29,
+              "by_level": {
+                "gcc-O0": 13,
+                "gcc-O2": 1,
+                "gcc-O3": 2,
+                "clang-O2": 3
+              }
+            }
+          },
+          "by_topic": {
+            "grids": {
+              "passed": 22,
+              "total": 52,
+              "both_levels": 4,
+              "functions": 13
+            },
+            "numeric": {
+              "passed": 8,
+              "total": 12,
+              "both_levels": 2,
+              "functions": 3
+            },
+            "optimization": {
+              "passed": 10,
+              "total": 48,
+              "both_levels": 2,
+              "functions": 12
+            },
+            "ordering": {
+              "passed": 14,
+              "total": 36,
+              "both_levels": 2,
+              "functions": 9
+            },
+            "records": {
+              "passed": 17,
+              "total": 36,
+              "both_levels": 3,
+              "functions": 9
+            },
+            "representation": {
+              "passed": 4,
+              "total": 4,
+              "both_levels": 1,
+              "functions": 1
+            },
+            "sequences": {
+              "passed": 18,
+              "total": 28,
+              "both_levels": 5,
+              "functions": 7
+            },
+            "signal": {
+              "passed": 12,
+              "total": 32,
+              "both_levels": 1,
+              "functions": 8
+            },
+            "state-machines": {
+              "passed": 22,
+              "total": 36,
+              "both_levels": 5,
+              "functions": 9
+            },
+            "text": {
+              "passed": 19,
+              "total": 36,
+              "both_levels": 3,
+              "functions": 9
+            }
+          },
+          "answers_sha256": "96092fac784394165a582516705640ff7fb14a25603e63959845c8c3c9ef8be6"
+        },
+        "43": {
+          "total_passed": 152,
+          "total_prompts": 320,
+          "raw_passed": 98,
+          "both_levels_O0_O2": 29,
+          "raw_both_levels_O0_O2": 15,
+          "gcc_optimized_pair_O2_O3": 28,
+          "all_variants_4": 15,
+          "raw_all_variants_4": 3,
+          "by_level": {
+            "gcc-O0": 52,
+            "gcc-O2": 36,
+            "gcc-O3": 33,
+            "clang-O2": 31
+          },
+          "raw_by_level": {
+            "gcc-O0": 42,
+            "gcc-O2": 19,
+            "gcc-O3": 18,
+            "clang-O2": 19
+          },
+          "outcomes": {
+            "passed": 152,
+            "compile_error": 105,
+            "wrong_output": 63
+          },
+          "raw_outcomes": {
+            "compile_error": 170,
+            "passed": 98,
+            "wrong_output": 52
+          },
+          "length_capped": 104,
+          "mean_completion_tokens": 11231.6,
+          "by_stage": {
+            "1": {
+              "passed": 11,
+              "total": 12,
+              "both_levels": 2,
+              "functions": 3,
+              "by_level": {
+                "gcc-O0": 2,
+                "gcc-O2": 3,
+                "gcc-O3": 3,
+                "clang-O2": 3
+              }
+            },
+            "2": {
+              "passed": 24,
+              "total": 28,
+              "both_levels": 5,
+              "functions": 7,
+              "by_level": {
+                "gcc-O0": 6,
+                "gcc-O2": 6,
+                "gcc-O3": 7,
+                "clang-O2": 5
+              }
+            },
+            "3": {
+              "passed": 39,
+              "total": 56,
+              "both_levels": 8,
+              "functions": 14,
+              "by_level": {
+                "gcc-O0": 10,
+                "gcc-O2": 10,
+                "gcc-O3": 9,
+                "clang-O2": 10
+              }
+            },
+            "4": {
+              "passed": 55,
+              "total": 108,
+              "both_levels": 11,
+              "functions": 27,
+              "by_level": {
+                "gcc-O0": 22,
+                "gcc-O2": 13,
+                "gcc-O3": 11,
+                "clang-O2": 9
+              }
+            },
+            "5": {
+              "passed": 23,
+              "total": 116,
+              "both_levels": 3,
+              "functions": 29,
+              "by_level": {
+                "gcc-O0": 12,
+                "gcc-O2": 4,
+                "gcc-O3": 3,
+                "clang-O2": 4
+              }
+            }
+          },
+          "by_topic": {
+            "grids": {
+              "passed": 25,
+              "total": 52,
+              "both_levels": 4,
+              "functions": 13
+            },
+            "numeric": {
+              "passed": 8,
+              "total": 12,
+              "both_levels": 2,
+              "functions": 3
+            },
+            "optimization": {
+              "passed": 14,
+              "total": 48,
+              "both_levels": 3,
+              "functions": 12
+            },
+            "ordering": {
+              "passed": 17,
+              "total": 36,
+              "both_levels": 2,
+              "functions": 9
+            },
+            "records": {
+              "passed": 18,
+              "total": 36,
+              "both_levels": 2,
+              "functions": 9
+            },
+            "representation": {
+              "passed": 4,
+              "total": 4,
+              "both_levels": 1,
+              "functions": 1
+            },
+            "sequences": {
+              "passed": 15,
+              "total": 28,
+              "both_levels": 4,
+              "functions": 7
+            },
+            "signal": {
+              "passed": 12,
+              "total": 32,
+              "both_levels": 3,
+              "functions": 8
+            },
+            "state-machines": {
+              "passed": 21,
+              "total": 36,
+              "both_levels": 4,
+              "functions": 9
+            },
+            "text": {
+              "passed": 18,
+              "total": 36,
+              "both_levels": 4,
+              "functions": 9
+            }
+          },
+          "answers_sha256": "24a3113bffeb11330a784ca3d3bd034bda0373db3e5a3f7173e6fbdcc2addecf"
+        }
+      },
+      "mean_2seed_42_43": {
+        "total_passed": 149.0,
+        "total_pass_rate": 0.4656,
+        "raw_passed": 94.0,
+        "raw_pass_rate": 0.2938,
+        "both_levels_O0_O2": 28.5,
+        "both_levels_rate": 0.3563,
+        "raw_both_levels_O0_O2": 13.5,
+        "all_variants_4": 14.5,
+        "raw_all_variants_4": 2.5,
+        "gcc_optimized_pair_O2_O3": 27.5,
+        "by_level": {
+          "gcc-O0": 51.5,
+          "gcc-O2": 34.5,
+          "gcc-O3": 33.5,
+          "clang-O2": 29.5
+        },
+        "raw_by_level": {
+          "gcc-O0": 38.5,
+          "gcc-O2": 18.5,
+          "gcc-O3": 19.0,
+          "clang-O2": 18.0
+        },
+        "length_capped": 108.5,
+        "mean_completion_tokens": 11244.5,
+        "by_stage": {
+          "1": {
+            "passed": 10.5,
+            "total": 12,
+            "both_levels": 2.0,
+            "functions": 3
+          },
+          "2": {
+            "passed": 23.5,
+            "total": 28,
+            "both_levels": 5.0,
+            "functions": 7
+          },
+          "3": {
+            "passed": 38.5,
+            "total": 56,
+            "both_levels": 7.5,
+            "functions": 14
+          },
+          "4": {
+            "passed": 55.5,
+            "total": 108,
+            "both_levels": 12.0,
+            "functions": 27
+          },
+          "5": {
+            "passed": 21.0,
+            "total": 116,
+            "both_levels": 2.0,
+            "functions": 29
+          }
+        },
+        "by_topic": {
+          "grids": {
+            "passed": 23.5,
+            "total": 52,
+            "both_levels": 4.0,
+            "functions": 13
+          },
+          "numeric": {
+            "passed": 8.0,
+            "total": 12,
+            "both_levels": 2.0,
+            "functions": 3
+          },
+          "optimization": {
+            "passed": 12.0,
+            "total": 48,
+            "both_levels": 2.5,
+            "functions": 12
+          },
+          "ordering": {
+            "passed": 15.5,
+            "total": 36,
+            "both_levels": 2.0,
+            "functions": 9
+          },
+          "records": {
+            "passed": 17.5,
+            "total": 36,
+            "both_levels": 2.5,
+            "functions": 9
+          },
+          "representation": {
+            "passed": 4.0,
+            "total": 4,
+            "both_levels": 1.0,
+            "functions": 1
+          },
+          "sequences": {
+            "passed": 16.5,
+            "total": 28,
+            "both_levels": 4.5,
+            "functions": 7
+          },
+          "signal": {
+            "passed": 12.0,
+            "total": 32,
+            "both_levels": 2.0,
+            "functions": 8
+          },
+          "state-machines": {
+            "passed": 21.5,
+            "total": 36,
+            "both_levels": 4.5,
+            "functions": 9
+          },
+          "text": {
+            "passed": 18.5,
+            "total": 36,
+            "both_levels": 3.5,
+            "functions": 9
+          }
+        }
+      }
+    }
+  }
+}

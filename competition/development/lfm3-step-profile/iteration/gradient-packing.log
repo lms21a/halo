@@ -1,0 +1,86 @@
+=== 1. RUFF LINT CHECK ===
+ruff PASSED in 0.1s
+All checks passed!
+
+=== 2. FOCUSED CPU & STATIC CONVENTION TESTS ===
+CPU tests PASSED in 50.3s
+ao/dtypes/__init__.py:23: DeprecationWarning: Importing BlockSparseLayout from torchao.dtypes is deprecated. Please use 'from torchao.prototype.dtypes import BlockSparseLayout' instead. This import path will be removed in a future torchao release. Please check issue: https://github.com/pytorch/ao/issues/2752 for more details.
+    from .uintx.block_sparse_layout import BlockSparseLayout
+
+../../usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: 14 warnings
+  /usr/local/lib/python3.12/dist-packages/torch/jit/_script.py:365: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+70 passed, 17 warnings, 972 subtests passed in 37.32s
+
+=== 3. GPU PRECISION TEST ===
+test_lfm3_precision PASSED in 49.9s
+  RESULT: PASS
+  __HALO_TEST_RESULT__ {"status": "pass", "checks": {"fp8-forward": true, "fp8-backward": true, "int8-gates": true, "compact-fp8": true, "compact-block": true, "packed-int4": true, "nvfp4-backward": true, "nvfp4-mlp": true, "sandwich_and_attention_fusions": true, "joined_gate_up": true, "nvfp4_packing": true, "packed_rms_norm": true, "ada_vocabulary": true, "recomputed_gates": true, "direct_weight_pack": true, "fused_gate_up": true}, "metrics": {}}
+
+=== 4. GPU SFT INTEGRATION TEST ===
+test_lfm3_sft PASSED in 93.6s
+  RESULT: PASS
+  __HALO_TEST_RESULT__ {"status": "pass", "checks": {"fused_loss_mask_normalizer_and_grad": true, "trained_with_compact_precision": true, "applied_release_liger": true, "all_steps_finite": true, "loss_fell_on_repeated_row": true, "release_convolution_exported": true, "export_loaded_every_weight": true, "trained_convolution_reloaded": true}, "metrics": {}}
+
+=== 5. PAIRED INTERLEAVED BENCHMARKS (vs d8760e28 & stock) ===
+
+--- Shape seq=8192, batch=1 (repeats=3) ---
+  [stock ] tok/s=  9653.7 | step_ms=848.59 | peak_gib=52.63 | s1=2.90704 | mean=2.66029
+  [prev-0] tok/s= 46263.3 | step_ms=177.07 | peak_gib=22.84 | s1=2.91955 | mean=2.67005
+  [cand-0] tok/s= 47188.6 | step_ms=173.60 | peak_gib=22.73 | s1=2.91955 | mean=2.67139
+  [cand-1] tok/s= 47332.6 | step_ms=173.07 | peak_gib=22.73 | s1=2.91955 | mean=2.67097
+  [prev-1] tok/s= 45898.5 | step_ms=178.48 | peak_gib=22.84 | s1=2.91955 | mean=2.66916
+  [prev-2] tok/s= 45670.1 | step_ms=179.37 | peak_gib=22.84 | s1=2.91955 | mean=2.66996
+  [cand-2] tok/s= 46796.2 | step_ms=175.06 | peak_gib=22.73 | s1=2.91955 | mean=2.67158
+  >>> SUMMARY 8192x1: prev=45898.5 -> cand=47188.6 tok/s (+2.81%) | mem=22.84->22.73 GiB | loss_vs_stock=+0.417% s1=+0.430% | batch=True layout=True params286=True
+
+--- Shape seq=16384, batch=1 (repeats=3) ---
+  [prev-0] tok/s= 50140.3 | step_ms=326.76 | peak_gib=33.30 | s1=2.97547 | mean=2.68758
+  [cand-0] tok/s= 52452.9 | step_ms=312.36 | peak_gib=33.20 | s1=2.97547 | mean=2.68933
+  [cand-1] tok/s= 52470.8 | step_ms=312.25 | peak_gib=33.20 | s1=2.97547 | mean=2.68963
+  [prev-1] tok/s= 50853.1 | step_ms=322.18 | peak_gib=33.30 | s1=2.97547 | mean=2.68769
+  [prev-2] tok/s= 50707.6 | step_ms=323.11 | peak_gib=33.30 | s1=2.97547 | mean=2.68732
+  [cand-2] tok/s= 52783.6 | step_ms=310.40 | peak_gib=33.20 | s1=2.97547 | mean=2.68916
+  >>> SUMMARY 16384x1: prev=50707.6 -> cand=52470.8 tok/s (+3.48%) | mem=33.30->33.20 GiB | loss_vs_prev=+0.065% s1=+0.000% | batch=True layout=True params286=True
+
+--- Shape seq=32768, batch=1 (repeats=3) ---
+  [prev-0] tok/s= 56226.9 | step_ms=582.78 | peak_gib=54.24 | s1=2.99240 | mean=2.71043
+  [cand-0] tok/s= 57068.5 | step_ms=574.19 | peak_gib=54.13 | s1=2.99240 | mean=2.71265
+  [cand-1] tok/s= 58137.7 | step_ms=563.63 | peak_gib=54.13 | s1=2.99240 | mean=2.71294
+  [prev-1] tok/s= 56516.9 | step_ms=579.79 | peak_gib=54.24 | s1=2.99240 | mean=2.71027
+  [prev-2] tok/s= 56529.0 | step_ms=579.67 | peak_gib=54.24 | s1=2.99240 | mean=2.70994
+  [cand-2] tok/s= 58102.5 | step_ms=563.97 | peak_gib=54.13 | s1=2.99240 | mean=2.71307
+  >>> SUMMARY 32768x1: prev=56516.9 -> cand=58102.5 tok/s (+2.81%) | mem=54.24->54.13 GiB | loss_vs_prev=+0.092% s1=+0.000% | batch=True layout=True params286=True
+
+--- Shape seq=1024, batch=14 (repeats=3) ---
+  [stock ] tok/s=  7170.9 | step_ms=1999.20 | peak_gib=86.66 | s1=3.15156 | mean=2.83129
+  [prev-0] tok/s= 51925.3 | step_ms=276.09 | peak_gib=30.69 | s1=3.16710 | mean=2.84137
+  [cand-0] tok/s= 53333.2 | step_ms=268.80 | peak_gib=30.58 | s1=3.16710 | mean=2.84283
+  [cand-1] tok/s= 53117.8 | step_ms=269.89 | peak_gib=30.58 | s1=3.16710 | mean=2.84270
+  [prev-1] tok/s= 51205.3 | step_ms=279.97 | peak_gib=30.69 | s1=3.16710 | mean=2.84068
+  [prev-2] tok/s= 51389.3 | step_ms=278.97 | peak_gib=30.69 | s1=3.16710 | mean=2.84048
+  [cand-2] tok/s= 53245.6 | step_ms=269.24 | peak_gib=30.58 | s1=3.16710 | mean=2.84141
+  >>> SUMMARY 1024x14: prev=51389.3 -> cand=53245.6 tok/s (+3.61%) | mem=30.69->30.58 GiB | loss_vs_stock=+0.403% s1=+0.493% | batch=True layout=True params286=True
+
+--- Shape seq=2048, batch=7 (repeats=1) ---
+  [stock ] tok/s=  7161.5 | step_ms=2001.82 | peak_gib=86.66 | s1=3.06403 | mean=2.76204
+  [prev-0] tok/s= 51993.6 | step_ms=275.73 | peak_gib=30.69 | s1=3.08106 | mean=2.77095
+  [cand-0] tok/s= 53136.0 | step_ms=269.80 | peak_gib=30.58 | s1=3.08106 | mean=2.77350
+  >>> SUMMARY 2048x7: prev=51993.6 -> cand=53136.0 tok/s (+2.20%) | mem=30.69->30.58 GiB | loss_vs_stock=+0.415% s1=+0.556% | batch=True layout=True params286=True
+
+--- Shape seq=4096, batch=3 (repeats=1) ---
+  [stock ] tok/s=  7705.0 | step_ms=1594.82 | peak_gib=75.14 | s1=2.98009 | mean=2.71730
+  [prev-0] tok/s= 50035.2 | step_ms=245.59 | peak_gib=28.07 | s1=2.99237 | mean=2.72619
+  [cand-0] tok/s= 51049.7 | step_ms=240.71 | peak_gib=27.96 | s1=2.99237 | mean=2.72778
+  >>> SUMMARY 4096x3: prev=50035.2 -> cand=51049.7 tok/s (+2.03%) | mem=28.07->27.96 GiB | loss_vs_stock=+0.385% s1=+0.412% | batch=True layout=True params286=True
+
+=== FINAL SUMMARY ===
+SUMMARY 8192x1: prev=45898.5 -> cand=47188.6 tok/s (+2.81%) | mem=22.84->22.73 GiB | loss_vs_stock=+0.417% s1=+0.430% | batch=True layout=True params286=True
+SUMMARY 16384x1: prev=50707.6 -> cand=52470.8 tok/s (+3.48%) | mem=33.30->33.20 GiB | loss_vs_prev=+0.065% s1=+0.000% | batch=True layout=True params286=True
+SUMMARY 32768x1: prev=56516.9 -> cand=58102.5 tok/s (+2.81%) | mem=54.24->54.13 GiB | loss_vs_prev=+0.092% s1=+0.000% | batch=True layout=True params286=True
+SUMMARY 1024x14: prev=51389.3 -> cand=53245.6 tok/s (+3.61%) | mem=30.69->30.58 GiB | loss_vs_stock=+0.403% s1=+0.493% | batch=True layout=True params286=True
+SUMMARY 2048x7: prev=51993.6 -> cand=53136.0 tok/s (+2.20%) | mem=30.69->30.58 GiB | loss_vs_stock=+0.415% s1=+0.556% | batch=True layout=True params286=True
+SUMMARY 4096x3: prev=50035.2 -> cand=51049.7 tok/s (+2.03%) | mem=28.07->27.96 GiB | loss_vs_stock=+0.385% s1=+0.412% | batch=True layout=True params286=True
+ALL_V3_VERIFICATION_PASSED

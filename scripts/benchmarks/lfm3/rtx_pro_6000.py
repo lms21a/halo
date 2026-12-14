@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+from halo.configs.sft import LFM3_JOINED_PROJECTION_MIN_TOKENS, LFM3_LOSS_CHUNK_MULTIPLIER
+
 
 def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
     """Select the precision and attention kernels for a fixed-size packed update."""
@@ -28,11 +30,11 @@ def comparison_flags(sequence_length: int, batch_size: int) -> list[str]:
         "--gated-conv",
         "--fused-loss",
         "--loss-chunk-multiplier",
-        "16",
+        str(LFM3_LOSS_CHUNK_MULTIPLIER),
     ]
     if packed_mlp:
         flags.append("--fused-rms-norm")
-    if precision == "compact-fp8" or (precision == "nvfp4-backward" and tokens >= 12288):
+    if precision == "compact-fp8" or (precision == "nvfp4-backward" and tokens >= LFM3_JOINED_PROJECTION_MIN_TOKENS):
         flags.append("--fused-gate-up")
     if tokens >= 8192 and precision != "nvfp4-backward":
         flags.extend(["--head-attention", "flex_attention"])

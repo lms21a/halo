@@ -21,6 +21,7 @@ from halo.configs.script_arguments import (
 )
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
 from halo.data.sources.token_mix import TokenSource
+from halo.env import env_flag
 from halo.models.attention.tree_plan import FullAttentionForm
 from halo.models.mtp.spec import MtpHeadRequest, MtpLossType, MtpObjective, MtpScope
 
@@ -314,6 +315,10 @@ _TOKEN_RUN_INERT_FIELDS = (
 )
 
 
+LFM3_LOSS_CHUNK_MULTIPLIER = 16
+LFM3_JOINED_PROJECTION_MIN_TOKENS = 12288
+
+
 @dataclass
 class SFTScriptArguments(
     TokenSourceArguments,
@@ -362,6 +367,24 @@ class SFTScriptArguments(
             "Requires train_on_completions_only=True."
         },
     )
+
+    def configure_lfm3_nvfp4(self, training) -> None:
+        """Opt into the SM120 packed recipe while keeping the same YAML usable with stock Halo."""
+        if not env_flag("HALO_LFM3_NVFP4"):
+            return
+        reject_non_default_args("HALO_LFM3_NVFP4", self, *(f.name for f in fields(self) if f.name.startswith("lfm3_")))
+        liger = training.liger_kernel_config or {}
+        if not training.use_liger_kernel or not liger.get("fused_linear_cross_entropy", True):
+            raise ValueError("HALO_LFM3_NVFP4 requires Liger with fused linear cross-entropy enabled")
+        if not training.max_length or training.max_length < 0:
+            raise ValueError("HALO_LFM3_NVFP4 requires a fixed positive max_length")
+        tokens = training.max_length * training.per_device_train_batch_size
+        self.lfm3_precision = "nvfp4-backward"
+        self.lfm3_gated_conv = True
+        self.lfm3_fused_rms_norm = True
+        self.lfm3_fused_gate_up = tokens >= LFM3_JOINED_PROJECTION_MIN_TOKENS
+        self.lfm3_loss_chunk_multiplier = LFM3_LOSS_CHUNK_MULTIPLIER
+        training.liger_kernel_config = {**liger, "fused_linear_cross_entropy": True}
 
     def _validate_fields(self) -> None:
         super()._validate_fields()

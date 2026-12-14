@@ -34,7 +34,7 @@ partner_tracks: []
 title: "Packed LFM3 text SFT on RTX PRO 6000 Blackwell"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Halo trains the pinned LiquidAI/LFM3-1.7B release with fused SwiGLU and rotary kernels. The RTX preset saves MLP gates in FP8 at the target long-row lengths and uses NVFP4 for selected MLP and vocabulary backward products. Aligned multi-row updates can use the NVFP4 MLP alone. Selective convolution checkpointing reduces activation memory at the longest fitting length."
+description: "Full-parameter LFM3 text SFT on one Blackwell GPU. Packed document offsets drive variable-length attention. Fused gated convolutions preserve boundaries. Aligned updates use FP8 gate storage and direct NVFP4 gradient packing for backward matrix products."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,43 @@ base_commit: "2e91de0e3aab1387d608845ecc3ec119c7924775"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: |-
+    HALO_LFM3_NVFP4=1 OMP_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONDONTWRITEBYTECODE=1 TOKENIZERS_PARALLELISM=false PYTHONPATH="$PWD" python -c '
+    import os, subprocess, sys, tempfile, yaml
+    from pathlib import Path
+    from huggingface_hub import snapshot_download
+    from scripts.benchmarks.reference.preparation import fetch_sample
+
+    out = Path(tempfile.mkdtemp(prefix="lfm3-"))
+    print("Run directory", out, flush=True)
+    rev = "1da06bec6a819da10b54c67e5c90972b46d81871"
+    model = snapshot_download("LiquidAI/LFM3-1.7B", revision=rev,
+        allow_patterns=["*.safetensors", "*.json", "*.py", "*.model", "*.txt", "*.jinja"], ignore_patterns=["*/*"])
+    sample, packed = out / "fineweb.parquet", out / "packed"
+    fetch_sample(sample, rows=1024)
+    os.environ.update(HF_HUB_OFFLINE="1", HF_DATASETS_OFFLINE="1", REF_OUT=str(out / "recording.json"),
+        HF_DATASETS_CACHE=str(out / "datasets-cache"), HF_MODULES_CACHE=str(out / "modules"))
+    subprocess.run([sys.executable, "scripts/before_training/prepare_dataset.py",
+        f"--input={sample}", f"--output={packed}", f"--model_name_or_path={model}", "--trust_remote_code",
+        "--mode=text", "--text_field=text", "--pack_sequences=true", "--packing_strategy=wrapped",
+        "--max_length=8192", "--num_proc=1", "--test_size=0.02"], check=True, env=dict(os.environ, CUDA_VISIBLE_DEVICES=""))
+    cfg = out / "sft.yaml"
+    cfg.write_text(yaml.safe_dump(dict(
+        model_name_or_path=model, model_revision=rev, trust_remote_code=True, attn_implementation="sdpa",
+        use_liger_kernel=True, liger_kernel_config=dict(rms_norm=False, cross_entropy=False), bf16=True,
+        dataset=str(packed), max_length=8192, packing=True, packing_strategy="wrapped",
+        train_on_completions_only=False, remove_unused_columns=False, per_device_train_batch_size=1,
+        gradient_accumulation_steps=1, max_steps=10, learning_rate=2e-5, lr_scheduler_type="constant",
+        optim="adamw_torch_fused", bf16_optimizer=False, gradient_checkpointing=False,
+        train_sampling_strategy="sequential", seed=42, data_seed=42, save_strategy="no", eval_strategy="no",
+        logging_steps=1, logging_first_step=True, report_to="none", dataloader_num_workers=0,
+        enable_efficiency_metrics=True, output_dir=str(out / "training")), sort_keys=False))
+    os.execv(sys.executable, [sys.executable, "scripts/benchmarks/reference/recording.py", "scripts/training/sft.py", str(cfg)])
+    '
+  config: "competition/submission.yaml"  # run.command writes its embedded SFT config to scratch.
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "RTX 6000 PRO"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  minutes: 2         # Cold launches took 71.09 s on the base and 74.45 s on the change.
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +100,29 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
-  # Every point you measured, slowdowns included, and every point your category requires. A submission that
-  # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
-  # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
-  # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  metric: "Median training throughput at 8k, batch 1"
+  unit: "tokens/s/GPU"
+  baseline: 9561.234170286429
+  value: 48049.06292996632
+  repeats: 3
+  seed: 42
+  conditions: >-
+    One RTX PRO 6000 Blackwell, full SFT, wrapped FineWeb-Edu, constant 2e-5 fused AdamW.
+    Stock and candidate share the same rows in each job. One warm-up per side and point, then
+    three rotated launches per side, 10 steps each. Time steps 6-10. At 8k, batch 1,
+    9,562 to 48,049 tokens/s rounded toward stock (5.02x), 52.63 to 22.73 GiB peak allocation.
+    All shared points passed loss and batch checks, with matching layouts and 286 tensors updated.
+    Only the candidate fit at seq 16k, batch 1 (53591.246333487725 tokens/s),
+    seq 32k, batch 1 (58017.19916039637 tokens/s), and seq 64k, batch 1 (31427.247523045105 tokens/s).
+    Both OOM at seq 128k, batch 1.
+  points:
+    - {label: "seq 1k, batch 1", baseline: 9997.941946333729, value: 10608.713583220151}
+    - {label: "seq 1k, batch 14", baseline: 7120.654219011501, value: 53773.14230299985}
+    - {label: "seq 2k, batch 1", baseline: 12430.04022285764, value: 14809.925290082154}
+    - {label: "seq 2k, batch 7", baseline: 7136.250015178076, value: 53690.65092788903}
+    - {label: "seq 4k, batch 1", baseline: 11816.407634167655, value: 14355.964642507652}
+    - {label: "seq 4k, batch 3", baseline: 7717.979549371346, value: 51759.55543075444}
+    - {label: "seq 8k, batch 1", baseline: 9561.234170286429, value: 48049.06292996632}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -150,7 +193,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: ["https://huggingface.co/LiquidAI/LFM3-1.7B/tree/1da06bec6a819da10b54c67e5c90972b46d81871", "SimplePT LFM3 learner and packed gated convolution, https://github.com/lms21a/simple-pt/commit/fee259a2783fa2949ae0d443e11340af328092c9", "SimplePT LFM3 learner precision kernels and gate quantization used by the paired projections, https://github.com/lms21a/simple-pt/commit/7145e1ec5117a56914fcaf1466749720b8de6e68", "Halo Liger family integration at base_commit", "Team Halo implementation of offloaded fused AdamW used by budgeted host placement, private commit 60f6efc7", "Liger Kernel 0.8.4 affine RMSNorm backward kernel, chunk_mem_const and fused linear cross-entropy (SimplePT packed_sft_loss_liger_fused)", "Liger Kernel 0.7.0, liger_kernel.ops.rope (paired Q/K layout used by SimplePT)", "bitsandbytes 0.49.2 non-paged 8-bit AdamW via Transformers, https://github.com/bitsandbytes-foundation/bitsandbytes/tree/0.49.2"]
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/lukas-slif/lfm3-blackwell-sft-optimization"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
@@ -158,8 +201,8 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
 artifacts: ["competition/development/lfm3-ada/", "competition/development/lfm3-sm120/", "competition/development/lfm3-nvfp4/", "competition/development/lfm3-step-profile/"]       # paths with logs, traces or profiles
 agents:
   - {name: "Codex", model: "GPT-6"}
-notes: ""           # free form: anything else the judges should know
-limitations: "Single-GPU text SFT. The NVFP4 gradient scales target the pinned LFM3 checkpoint and token-mean loss. Stock Halo exceeds memory at long contexts on this card. The judged base-compatible reproduction command is pending."
+notes: "No LFM3 reference row. The custom driver uses Halo reference recording and point checks. The command reproduces the 8K headline on either checkout. See competition/development/lfm3-step-profile/blackwell/ for all launches and clean replays."
+limitations: "Single-GPU text SFT with packed documents. NVFP4 gradient scales target the pinned LFM3 checkpoint and token-mean loss. Ten updates do not establish convergence. No comparison of loss or throughput against stock where stock runs out of memory."
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.

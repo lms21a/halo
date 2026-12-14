@@ -444,6 +444,7 @@ def main():
         SFTScriptArguments, SFTConfig, ModelArguments, ParallelismArguments
     )
 
+    args.configure_lfm3_nvfp4(sft_config)
     if args.lfm3_precision == "nvfp4-backward" and not sft_config.full_determinism:
         configure_lfm3_matmul_workspace()
     reject_unsupported_sft_data_options(sft_config, dist_args)
@@ -604,9 +605,7 @@ def main():
             raise ValueError("LFM3 learner options require whole-layer gradient checkpointing disabled")
         tokens = sft_config.max_length * sft_config.per_device_train_batch_size
         if args.lfm3_precision == "nvfp4-backward" and (
-            not (8192 <= tokens <= 32768)
-            or tokens % 128
-            or args.lfm3_loss_chunk_multiplier is None
+            not (8192 <= tokens <= 32768) or tokens % 128 or args.lfm3_loss_chunk_multiplier is None
         ):
             raise ValueError("nvfp4-backward requires 8K to 32K aligned tokens and fused LFM3 loss")
         if args.lfm3_fused_rms_norm:

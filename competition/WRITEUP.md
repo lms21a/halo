@@ -89,7 +89,7 @@ Across three paired development seeds, the step-36 checkpoint (`s36`, after one 
 
 To keep rollouts strictly on-policy as the adapter moved, we implemented online **StableReinforce** directly inside Halo's GRPO trainers with 525 lines of CPU unit tests. The implementation brings three mechanisms into Halo:
 
-- **Batch-centered single-rollout baselines** paired with fixed-length Dr.GRPO normalization. Batch centering has been shown effective in [FlashREINFORCE](https://arxiv.org/abs/2611.18627) (Hu et al., 2026) and gives higher performance-per-rollout in compute-limited settings. We wanted the most rollout-efficient setup possible, and earlier experiments already showed that batch centering pairs well with curriculum learning.
+- **Batch-centered single-rollout baselines** paired with fixed-length Dr.GRPO normalization. Batch centering has been shown effective in [FlashREINFORCE](https://arxiv.org/abs/2611.18627) (Hu et al., 2026) and gives higher performance-per-rollout in compute-limited settings. We wanted the most rollout-efficient setup possible, and [earlier experiments](https://lms21a.github.io/writing/hill-climbing-with-a-small-model/) already showed that batch centering pairs well with curriculum learning.
 - **Score-centered Masked Importance Sampling**, following [Score Centering Stabilizes Off-policy Reinforcement Learning](https://arxiv.org/abs/2609.20807) (Marek & Ryabinin, 2026). Computed in a single loss forward pass, it tolerates asynchronous 1-step prefetch staleness and mixed-precision training-inference mismatch cleanly.
 - **HTTP-only LoRA adapter hot-swapping** against a separate BF16 SGLang container on 2x B200 on Modal, with 48 Ray GCC grading workers.
 

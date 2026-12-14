@@ -22,11 +22,11 @@ Security researchers, malware analysts and reverse engineers inspect stripped bi
 
 To meet this end, we evaluated three models initially on OpenRouter as a starting point for exploring our RL-as-pathfinding thesis using x86-64 decompilation as a testbed. We evaluated Meta Muse-Glimmer-30B, Thinking Machines Inkling-2-Mini, and OpenAI gpt-oss-20b on 24 pilot functions and 24 more difficult functions across GCC spanning the `-O0` and `-O2` flags. We had 48 prompts per suite evaluated at a temperature of `1.0` with a max token budget of 16,384, grading the first C block.
 
-| Model | Pilot both `-O0`+`-O2` (/24) | Hard both `-O0`+`-O2` (/24) | Hard length-capped (/48) |
+| Model | Pilot both `-O0`+`-O2` | Hard both `-O0`+`-O2` | Hard length-capped |
 | --- | ---: | ---: | ---: |
-| `meta/muse-glimmer-30b` | 21 | 7 | 4 |
-| `thinkingmachines/inkling-2-mini` | 17 | 0 | 45 |
-| `openai/gpt-oss-20b` | 14 | 0 | 19 |
+| `meta/muse-glimmer-30b` | 87.5% | 29.2% | 8.3% |
+| `thinkingmachines/inkling-2-mini` | 70.8% | 0.0% | 93.8% |
+| `openai/gpt-oss-20b` | 58.3% | 0.0% | 39.6% |
 
 From what we can see above, both the newer models, Thinking Machines Inkling-2-Mini and Meta Muse-Glimmer-30B, outperform the older OpenAI gpt-oss-20b on top of being larger models. We followed through with post-training Meta Muse-Glimmer-30B due to its more effective token usage and higher starting performance.
 
@@ -71,7 +71,7 @@ Both runs severely degraded `Muse-Glimmer-30B` on our 20-function GCC validation
 | Run 2 base | 83.3% | 6.7% | 52.1% | 35.4% |
 | Run 2 trained (best) | 58.3% | 20.0% | 25.0% | 56.3% |
 
-Through the pathfinding lens, this failure is straightforward. `Muse-Glimmer-30B` already had functioning native paths for most of `val20` and a quarter of `hard24`. Light supervised fine-tuning on a foreign teacher's reasoning distribution overwrote its native termination and verification habits without enough data volume to rebuild an equally strong distribution from scratch. With tens of thousands of traces it would eventually recover and adopt the teacher's paths, but at a few hundred examples light off-policy SFT destroys more trails than it builds.
+Through the pathfinding lens, this failure is straightforward. `Muse-Glimmer-30B` already had functioning native paths for most of `val20` and over half of `hard24`. Light supervised fine-tuning on a foreign teacher's reasoning distribution overwrote its native termination and verification habits without enough data volume to rebuild an equally strong distribution from scratch. With tens of thousands of traces it would eventually recover and adopt the teacher's paths, but at a few hundred examples light off-policy SFT destroys more trails than it builds.
 
 *Note: Recent papers report the same effect on SFT warm starts for reasoning models. [SFT or RL? An Early Investigation into Training R1-Like Reasoning Large Vision-Language Models](https://arxiv.org/abs/2504.11468) (Chen et al., 2025) shows how off-policy SFT cold starts induce rigid "pseudo reasoning paths" that degrade reasoning compared to direct GRPO. [Scalpel vs. Hammer: GRPO Amplifies Existing Capabilities, SFT Replaces Them](https://arxiv.org/abs/2507.10616) (Rajani et al., 2025) likewise shows that SFT overwrites existing weights whereas GRPO amplifies existing capabilities.*
 
@@ -106,7 +106,7 @@ For checkpoint selection, all checkpoints were scored on Modal with vLLM across 
 | Method | Dev `both_levels` | Dev total pass | Dev raw pass | Dev length-capped |
 | --- | ---: | ---: | ---: | ---: |
 | Base `Muse-Glimmer-30B` | 43.9% | 66.4% | 40.1% | 22.2% |
-| SFT Run 2 (curated, best) | 20.5% | 43.5% | — | 36.1% |
+| SFT Run 2 (curated, best, 1 seed) | 20.5% | 43.5% | — | 36.1% |
 | **Offline GRPO (`s36`, selected)** | **53.8%** | **71.6%** | **50.3%** | **17.9%** |
 | Online StableReinforce Stage 1 (`sr20`) | 45.5% | 70.4% | 44.4% | 18.2% |
 | Online StableReinforce Stage 2 (`opt10`) | 48.5% | 69.4% | 47.2% | 18.5% |

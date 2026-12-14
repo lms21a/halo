@@ -146,7 +146,7 @@ partner:
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
 final_review: false
 trajectories: []
-builds_on: ["SimplePT StableReinforce algorithm design (batch-centered r=1 baseline, Dr.GRPO normalization, and Score-Centered Masked Importance Sampling)"]
+builds_on: ["Our own open adaptation inspired by Thinking Machines StableReinforce (https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/, non-public), combining batch-centered r=1 baseline, Dr.GRPO normalization, and Score-Centered Masked Importance Sampling from our SimplePT implementation"]
 writeup: "https://huggingface.co/spaces/lukas-slif/rl-as-pathfinding-decompilation"
 artifacts:
   - "competition/WRITEUP.md"

@@ -87,7 +87,7 @@ Across three paired development seeds, the step-36 checkpoint (`s36`, after one 
 
 ### Online StableReinforce in Halo
 
-To keep rollouts strictly on-policy as the adapter moved, we implemented online **StableReinforce** directly inside Halo's GRPO trainers with 525 lines of CPU unit tests. The implementation brings three mechanisms into Halo:
+To keep rollouts strictly on-policy as the adapter moved, we implemented our own adaptation of Thinking Machines' [StableReinforce](https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/) directly inside Halo's GRPO trainers with 525 lines of CPU unit tests, since the original algorithm is non-public. The implementation brings three mechanisms into Halo:
 
 - **Batch-centered single-rollout baselines** paired with fixed-length Dr.GRPO normalization. Batch centering has been shown effective in [FlashREINFORCE](https://arxiv.org/abs/2611.18627) (Hu et al., 2026) and gives higher performance-per-rollout in compute-limited settings. We wanted the most rollout-efficient setup possible, and [earlier experiments](https://lms21a.github.io/writing/hill-climbing-with-a-small-model/) already showed that batch centering pairs well with curriculum learning.
 - **Score-centered Masked Importance Sampling**, following [Score Centering Stabilizes Off-policy Reinforcement Learning](https://arxiv.org/abs/2609.20807) (Marek & Ryabinin, 2026). Computed in a single loss forward pass, it tolerates asynchronous 1-step prefetch staleness and mixed-precision training-inference mismatch cleanly.
@@ -101,7 +101,7 @@ Our runs suggest that searching online in this manner requires a larger GPU budg
 
 ## Full experimental results
 
-For checkpoint selection, all checkpoints were scored on Modal with vLLM across three paired seeds on our combined `val20` and `hard24` development set. SFT was stopped after the first seed once regressions were clear.
+For checkpoint selection, all checkpoints were scored on Modal with vLLM across three paired seeds on our combined `val20` and `hard24` development set.
 
 | Method | Dev `both_levels` | Dev total pass | Dev raw pass | Dev length-capped |
 | --- | ---: | ---: | ---: | ---: |
@@ -201,7 +201,7 @@ pytest -m cpu tests/cpu/grpo/test_stablereinforce.py
 - **Screening baselines**: `meta/muse-glimmer-30b`, `thinkingmachines/inkling-2-mini` and `openai/gpt-oss-20b` on OpenRouter.
 - **Training framework and containers**: White Circle Halo (`competition` branch at `2e91de0e3aab1387d608845ecc3ec119c7924775`), `public.ecr.aws/whitecircle/halo:blackwell-1.3.0`, `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0` and `public.ecr.aws/whitecircle/halo:sglang-0.5.22-1.3.0`.
 - **Toolchain**: GCC `11.3.0` (`Ubuntu 11.3.0-1ubuntu1~22.04`), Ubuntu Clang `15.0.7`, GNU binutils `2.38`, Bubblewrap and seccomp.
-- **StableReinforce reference**: Algorithm design (`batch`-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling) adapted from our team's SimplePT StableReinforce implementation.
+- **StableReinforce reference**: Our own adaptation inspired by Thinking Machines' non-public [StableReinforce](https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/), combining a batch-centered single-rollout baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling from our team's SimplePT implementation.
 - **Coding agents**: Codex (`GPT-6`).
 
 ## Platforms used

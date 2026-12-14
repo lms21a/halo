@@ -37,7 +37,7 @@ python competition/decompilation/pilot.py evaluate --suite heldout --first-c-blo
 
 ## Reuse and limitations
 
-StableReinforce's batch-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling adapt our team's SimplePT StableReinforce work. Suites cover synthetic single-function freestanding C11 programs checked on boundary plus 64 seeded inputs. About one third of `heldout-v1` prompts still hit the 16,384-token cap, at `121.33` base and `112.33` `s36`, and `s36` trails base slightly on `gcc-O0` and Stage 5, `21.67` vs `23.33`. The public checkpoint, datasets and Space writeup are live; the X post and final push to the public fork remain before cutoff.
+Our StableReinforce trainer is our own adaptation inspired by Thinking Machines' non-public [StableReinforce](https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/), combining a batch-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling from our team's SimplePT work. Suites cover synthetic single-function freestanding C11 programs checked on boundary plus 64 seeded inputs. About one third of `heldout-v1` prompts still hit the 16,384-token cap, at `121.33` base and `112.33` `s36`, and `s36` trails base slightly on `gcc-O0` and Stage 5, `21.67` vs `23.33`. The checkpoint, datasets and Space writeup are staged privately on Hugging Face; publishing them, posting on X and pushing to the public fork remain before cutoff.
 
 ## Acknowledgment
 

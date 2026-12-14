@@ -1,6 +1,6 @@
 # Muse-Glimmer-30B LoRA for local x86-64 decompilation
 
-This submission enters `ft-meta` with `meta-models/Muse-Glimmer-30B` at revision `1297fd7dfeac4598948a5d15886968435c81c2b7`, alongside partner tracks `modal`, `nebius` and `openrouter`. Team lead is @lms21a on private branch `codex/decompilation-pilot`; the public submission branch is pending final push.
+This submission enters `ft-meta` with `meta-models/Muse-Glimmer-30B` at revision `1297fd7dfeac4598948a5d15886968435c81c2b7`, alongside partner tracks `modal`, `nebius` and `openrouter`. Team lead is @lms21a. The final code is on branch `post-training` of the public fork `lms21a/halo`, mirroring `codex/decompilation-pilot` in the private copy.
 
 ## What changed and why
 
@@ -20,7 +20,7 @@ Scored across 3 paired seeds, 42, 43 and 44, on the frozen 80-function, 320-prom
 - **Zero-shot `clang-O2` transfer out of 80**: `29.33` base to **`32.33`** `s36`, alongside `58.33` to `57.33` on `gcc-O0`, `36.33` to `38.0` on `gcc-O2` and `30.0` to `33.33` on `gcc-O3`
 - **Raw complete-response pass out of 320**: `99.0` base to **`109.0`** `s36`, while length-capped outputs dropped from `121.33` to `112.33`
 
-Links: [Hugging Face Space writeup](https://huggingface.co/spaces/lukas-slif/rl-as-pathfinding-decompilation), [WRITEUP.md](WRITEUP.md), [s36 checkpoint](https://huggingface.co/lukas-slif/muse-glimmer-30b-decompilation-grpo-s36), [training dataset](https://huggingface.co/datasets/lukas-slif/x86-64-decompilation-grpo-train), [held-out dataset](https://huggingface.co/datasets/lukas-slif/heldout-x86-64-decompilation-v1) and recorded artifacts under `competition/artifacts/decompilation/`.
+Links: [Hugging Face Space writeup](https://huggingface.co/spaces/lukas-slif/rl-as-pathfinding-decompilation), [X post](https://x.com/strong_signal1/status/2132312214287646878), [WRITEUP.md](WRITEUP.md), [s36 checkpoint](https://huggingface.co/lukas-slif/muse-glimmer-30b-decompilation-grpo-s36), [training dataset](https://huggingface.co/datasets/lukas-slif/x86-64-decompilation-grpo-train), [held-out dataset](https://huggingface.co/datasets/lukas-slif/heldout-x86-64-decompilation-v1) and recorded artifacts under `competition/artifacts/decompilation/`.
 
 ## How to reproduce
 
@@ -37,7 +37,7 @@ python competition/decompilation/pilot.py evaluate --suite heldout --first-c-blo
 
 ## Reuse and limitations
 
-Our StableReinforce trainer is our own adaptation inspired by Thinking Machines' non-public [StableReinforce](https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/), combining a batch-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling from our team's SimplePT work. Suites cover synthetic single-function freestanding C11 programs checked on boundary plus 64 seeded inputs. About one third of `heldout-v1` prompts still hit the 16,384-token cap, at `121.33` base and `112.33` `s36`, and `s36` trails base slightly on `gcc-O0` and Stage 5, `21.67` vs `23.33`. The checkpoint, datasets and Space writeup are staged privately on Hugging Face; publishing them, posting on X and pushing to the public fork remain before cutoff.
+Our StableReinforce trainer is our own adaptation inspired by Thinking Machines' non-public [StableReinforce](https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/), combining a batch-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling from our team's SimplePT work. Suites cover synthetic single-function freestanding C11 programs checked on boundary plus 64 seeded inputs. About one third of `heldout-v1` prompts still hit the 16,384-token cap, at `121.33` base and `112.33` `s36`, and `s36` trails base slightly on `gcc-O0` and Stage 5, `21.67` vs `23.33`.
 
 ## Acknowledgment
 

@@ -104,7 +104,7 @@ optimization:
   dataset: ""
   subset: ""
   dataset_reason: ""
-  post: ""
+  post: "https://x.com/strong_signal1/status/2132312214287646878"
 
 # ------------------------------------------------------------------------------------------------------------
 # 5. Post-training tracks                                                                         (ft-* only)
@@ -118,7 +118,7 @@ finetune:
   generated_with: ["OpenAI: GPT-6 (Codex)", "Modal vLLM: meta-models/Muse-Glimmer-30B (on-policy K=4 rollouts)", "Nebius Token Factory: zai-org/GLM-5.4 (SFT ablation traces)"]
   eval_command: 'python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block --temperature 1 --max-tokens 16384 --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" --model "${PILOT_MODEL:-meta-models/Muse-Glimmer-30B}" --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"'
   eval_data: "https://huggingface.co/datasets/lukas-slif/heldout-x86-64-decompilation-v1"
-  post: ""
+  post: "https://x.com/strong_signal1/status/2132312214287646878"
 
 # ------------------------------------------------------------------------------------------------------------
 # 6. Best-use tracks                                                               (anything in partner_tracks)
@@ -144,7 +144,7 @@ partner:
 #   - Before the cutoff, for the judged submission: publish your writeup (below), post on X for a
 #     post-training track (finetune.post), push your final code to your public fork, and make your HuggingFace
 #     model and datasets public. Push nothing after the cutoff, to GitHub or to HuggingFace.
-final_review: false
+final_review: true
 trajectories: []
 builds_on: ["Our own open adaptation inspired by Thinking Machines StableReinforce (https://tinker-docs.thinkingmachines.ai/tinker/losses/stable-reinforce/, non-public), combining batch-centered r=1 baseline, Dr.GRPO normalization, and Score-Centered Masked Importance Sampling from our SimplePT implementation"]
 writeup: "https://huggingface.co/spaces/lukas-slif/rl-as-pathfinding-decompilation"
@@ -177,7 +177,7 @@ artifacts:
   - "competition/artifacts/decompilation/heldout-v1-final-s36-summary.json"
   - "competition/artifacts/decompilation/heldout-v1-opt10-ablation-summary.json"
 agents: [{name: "Codex", model: "GPT-6"}]
-notes: "Public checkpoint (lukas-slif/muse-glimmer-30b-decompilation-grpo-s36), training and held-out datasets, and Hugging Face Space writeup are live. Only the X post (finetune.post), optional trajectories, final_review: true, and push to the public fork remain before cutoff."
+notes: "Public checkpoint (lukas-slif/muse-glimmer-30b-decompilation-grpo-s36), training and held-out datasets, Hugging Face Space writeup, and X post are live. Final public fork branch: post-training."
 limitations: "Synthetic freestanding single-function Linux x86-64 C11 programs graded on finite boundary plus 64 seeded cases. Both base and s36 hit the 16,384-token cap on roughly one third of heldout-v1 prompts (121.33 vs 112.33 of 320). s36 trails base slightly on gcc-O0 (57.33 vs 58.33) and Stage 5 (21.67 vs 23.33). Online StableReinforce stages ran KL-free without length-cap penalty."
 extra:
   model: "meta-models/Muse-Glimmer-30B"

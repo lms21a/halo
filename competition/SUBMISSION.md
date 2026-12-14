@@ -2,7 +2,7 @@
 
 Team lead: @lms21a
 
-We’re preparing `LiquidAI/LFM3-1.7B` for `opt-hf`, category `sft-step-time`. The public branch remains undecided.
+We submit `LiquidAI/LFM3-1.7B` for `opt-hf`, category `sft-step-time`. The final code is on branch `optimization` of the public fork `lms21a/halo`, and the public writeup is live at [lfm3-blackwell-sft-optimization](https://huggingface.co/spaces/lukas-slif/lfm3-blackwell-sft-optimization).
 
 ## What changed
 

@@ -140,7 +140,9 @@ Based on our final held-out results, two things stand out clearly:
 
 Viewing post-training as pathfinding makes several common RL failures much easier to explain. Starting with a capable reasoning model like `Muse-Glimmer-30B` on a verifiable task where the model is not starting from a blank slate shows that even traces from a stronger teacher do not beat on-policy pathfinding at this data scale, which lifted 3-seed held-out passes from `48.1%` to `50.3%` and zero-shot Clang transfer from `36.7%` to `40.4%`.
 
-Through this pathfinding lens, we would also expect similar disruptions from distillation. Distillation acts like shortcutting the pathfinding route, using traces from a model that has already explored the right direction. With enough data, those traces can take the model further along the path, whereas with very few samples, that shortcut is unlikely to be needed. Alongside testing this RL-as-pathfinding lens, we contributed our adaptation of online StableReinforce directly to Halo so runs can use rollouts more efficiently per prompt while tolerating asynchronous updates and mixed-precision training. Thank you, White Circle, for this opportunity.
+Through this pathfinding lens, we would also expect similar disruptions from distillation. Distillation acts like shortcutting the pathfinding route, using traces from a model that has already explored the right direction. With enough data, those traces can take the model further along the path, whereas with very few samples, that shortcut is unlikely to be needed.
+
+Alongside testing this RL-as-pathfinding lens, we contributed our adaptation of online StableReinforce directly to Halo so runs can use rollouts more efficiently per prompt while tolerating asynchronous updates and mixed-precision training. Thank you, White Circle, for this opportunity.
 
 ## How to reproduce
 

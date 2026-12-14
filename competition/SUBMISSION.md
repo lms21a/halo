@@ -1,21 +1,33 @@
-# Function-level x86-64 decompilation with Muse-Glimmer-30B LoRA
+# Muse-Glimmer-30B LoRA for local x86-64 decompilation
 
-This project enters `ft-meta` with `meta-models/Muse-Glimmer-30B` (revision `1297fd7dfeac4598948a5d15886968435c81c2b7`), alongside partner tracks `modal`, `nebius` and `openrouter`. Team lead: @lms21a. Work is on the private branch `codex/decompilation-pilot`. The public submission branch is undecided.
+This submission enters `ft-meta` with `meta-models/Muse-Glimmer-30B` at revision `1297fd7dfeac4598948a5d15886968435c81c2b7`, alongside partner tracks `modal`, `nebius` and `openrouter`. Team lead is @lms21a on private branch `codex/decompilation-pilot`; the public submission branch is pending final push.
 
-## Training
+## What changed and why
 
-The [LoRA SFT recipe](decompilation/muse-glimmer-30b-decompilation-lora.yaml) trains adapters on the language model's attention and MLP projections over the [GCC-only SFT pilot](decompilation/SFT-DATA.md) (180 training functions, 20 validation functions). GLM-5.4 on Nebius Token Factory produced 467 single-turn, execution-graded reasoning traces covering all 180 training functions (`$22.40` estimated total across the [initial run](artifacts/decompilation/glm54-sft-train.json), [64k cap recovery](artifacts/decompilation/glm54-sft-train-64k.json) and [final four prompts](artifacts/decompilation/glm54-sft-train-final.json)). Under `muse-glimmer-reasoning-effort.jinja` and Halo's `<|eom|>` completion masking, both `to=self` reasoning and `to=user` C receive loss. At `max_length: 32768` on 1x B200 with Liger cross-entropy, 459 of 467 training rows (98.3%) fit; 8 `gcc-O3` rows exceed the limit. [modal_train_sft.py](decompilation/modal_train_sft.py) mounts this `competition`-branch checkout onto `halo:blackwell-1.3.0` on Modal.
+Security researchers and reverse engineers need local decompilation on sensitive or air-gapped binaries. We built a 5-stage, zero-overlap Linux x86-64 C11 decompilation curriculum with Bubblewrap + seccomp execution grading and tested four post-training regimes in Halo on `Muse-Glimmer-30B` LoRA at rank 16:
+
+- **Off-policy GLM-5.4 SFT** regressed base accuracy on GCC dev across both runs even after length and quality curation, disrupting the model's native `to=self` reasoning paths.
+- **KL-anchored on-policy offline GRPO Round 1, checkpoint `s36`** trained on 146 mixed pass/fail groups from 1,868 base rollouts with `kl_beta=0.05` and a `-0.25` length-cap penalty. It beat every alternative on 3-seed paired GCC dev, lifting `both_levels` from `19.33` to `23.67` out of 44 and total passes from `71.67` to `77.33` out of 108.
+- **Offline GRPO Round 2 pooled** and **online StableReinforce**, implemented in Halo's GRPO stack with CPU unit tests and run across 44 online steps and 2,112 rollouts on Modal 2x B200, trailed `s36` on dev.
+
+## Headline result on heldout-v1
+
+Scored across 3 paired seeds, 42, 43 and 44, on the frozen 80-function, 320-prompt four-compiler-column suite under vLLM 0.32.0 at temperature 1.0 and 16,384 max tokens:
+
+- **Total prompts passed out of 320**: `154.0` base to **`161.0`** `s36`
+- **Both `gcc-O0` and `gcc-O2` out of 80**: `33.0` base to **`34.33`** `s36`
+- **All 4 compiler variants out of 80**: `15.67` base to **`18.0`** `s36`
+- **Zero-shot `clang-O2` transfer out of 80**: `29.33` base to **`32.33`** `s36`, alongside `58.33` to `57.33` on `gcc-O0`, `36.33` to `38.0` on `gcc-O2` and `30.0` to `33.33` on `gcc-O3`
+- **Raw complete-response pass out of 320**: `99.0` base to **`109.0`** `s36`, while length-capped outputs dropped from `121.33` to `112.33`
+
+Links: [Hugging Face Space writeup](https://huggingface.co/spaces/lukas-slif/rl-as-pathfinding-decompilation), [WRITEUP.md](WRITEUP.md), [s36 checkpoint](https://huggingface.co/lukas-slif/muse-glimmer-30b-decompilation-grpo-s36), [training dataset](https://huggingface.co/datasets/lukas-slif/x86-64-decompilation-grpo-train), [held-out dataset](https://huggingface.co/datasets/lukas-slif/heldout-x86-64-decompilation-v1) and recorded artifacts under `competition/artifacts/decompilation/`.
+
+## How to reproduce
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py \
-  competition/decompilation/muse-glimmer-30b-decompilation-lora.yaml
-```
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/grpo/offline.py \
+  competition/decompilation/muse-glimmer-30b-decompilation-offline-grpo-lora.yaml
 
-## Evaluation
-
-The [development curriculum](decompilation/CURRICULUM.md) holds 100 functions (200 GCC `-O0`/`-O2` prompts) across four stages, ten topics and seventeen skills. The frozen held-out suite (`--suite heldout`) reserves 80 fresh functions across four compiler columns: GCC `-O0`, `-O2`, `-O3` and Clang `-O2` (320 prompts; stages 1 to 5 hold 3, 7, 14, 27 and 29 functions). The grader links the original object against a static C driver in a Bubblewrap + seccomp sandbox and checks the return value and full backing buffer on boundary and seeded inputs (`seed: 42`). The primary score requires both GCC `-O0` and GCC `-O2` to pass after first-C-block extraction; Clang `-O2` measures cross-compiler transfer after GCC-only training.
-
-```bash
 python competition/decompilation/pilot.py evaluate --suite heldout --first-c-block \
   --temperature 1 --max-tokens 16384 \
   --endpoint "${PILOT_ENDPOINT:-http://localhost:8000/v1}" \
@@ -23,9 +35,9 @@ python competition/decompilation/pilot.py evaluate --suite heldout --first-c-blo
   --seed "${PILOT_SEED:-42}" --save-answers "$(mktemp -d)/answers.jsonl"
 ```
 
-## Status and limits
+## Reuse and limitations
 
-The [frozen Glimmer baseline](artifacts/decompilation/heldout-v1-glimmer.json) (OpenRouter, `$3.19`), [Glimmer curriculum results](artifacts/decompilation/glimmer-curriculum-16k.json), [OpenRouter comparison](artifacts/decompilation/hard-openrouter.json) and [Inkling output-cap comparison](artifacts/decompilation/inkling-hard-64k.json) are recorded. Student LoRA training on Modal and paired 3-seed base/trained evaluations are pending.
+StableReinforce's batch-centered `r=1` baseline, Dr.GRPO normalization and Score-Centered Masked Importance Sampling adapt our team's SimplePT StableReinforce work. Suites cover synthetic single-function freestanding C11 programs checked on boundary plus 64 seeded inputs. About one third of `heldout-v1` prompts still hit the 16,384-token cap, at `121.33` base and `112.33` `s36`, and `s36` trails base slightly on `gcc-O0` and Stage 5, `21.67` vs `23.33`. The public checkpoint, datasets and Space writeup are live; the X post and final push to the public fork remain before cutoff.
 
 ## Acknowledgment
 
